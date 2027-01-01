@@ -22,6 +22,7 @@ import queue
 import re
 import threading
 import time
+from collections.abc import Callable, Iterable
 from functools import lru_cache
 from pathlib import Path
 
@@ -152,6 +153,53 @@ def forlaes(foto: Path, prio: int = 0) -> None:
         _koe.put_nowait((prio, next(_nr), foto))
     except queue.Full:
         _i_koe.discard(foto)
+
+
+# Når der er ro (0.78.0): billeder, ingen har spurgt til, læses ét ad gangen med god luft imellem. Så er
+# butikkens navn fundet, og efter en ny læser bliver de gamle læsninger afløst, uden at nogen venter på det.
+RO_PAUSE = 15.0         # sekunder mellem to billeder. Et tager 2-4, så serveren har stadig luft til alt andet
+RO_RUNDE = 600.0        # mellem to gennemgange af listen
+RO_IGEN = 6 * 3600.0    # et billede, det gik galt med, prøves ikke igen hele tiden
+
+
+_i_ro: dict[Path, float] = {}       # hvornår de sidst blev taget herfra
+
+
+def _er_ro() -> bool:
+    """Ingen venter, intet er bestilt, og læseren svarer."""
+    return not _spoerger and not _i_koe and time.monotonic() >= _nede_til
+
+
+def naeste_i_ro(fotos: Iterable[Path]) -> Path | None:
+    """Det første billede på listen, der ikke er læst af den læser, vi har nu.
+
+    `_i_ro` for sig: svarer læseren slet ikke, er billedet ikke i `_proevet`. Er det billedet selv, der vælter
+    læseren eller tager over OCR_TIMEOUT, blev den ellers væltet igen i hver runde, og imens måtte alle nøjes med reserven."""
+    for foto in fotos:
+        sidst = max(_proevet.get(foto, -RO_IGEN), _i_ro.get(foto, -RO_IGEN))
+        if time.monotonic() - sidst >= RO_IGEN and foto.exists() and _gemt(foto) is None:
+            return foto
+    return None
+
+
+def start_i_ro(hent: Callable[[], list[Path]]) -> None:
+    """`hent`: alle billeder, de nyeste først. Den spørges forfra hver runde, så slettede og nye er med."""
+    def loekke() -> None:
+        while True:
+            time.sleep(RO_PAUSE)
+            try:
+                fotos = iter(hent())
+                while (foto := naeste_i_ro(fotos)) is not None:
+                    while not _er_ro():
+                        time.sleep(RO_PAUSE)
+                    _i_ro[foto] = time.monotonic()
+                    forlaes(foto, prio=2)
+                    time.sleep(RO_PAUSE)
+            except Exception as e:      # kun typen: stien har stregkoden i sig
+                print(f"læsning i ro fejlede: {type(e).__name__}", flush=True)
+            time.sleep(RO_RUNDE)
+
+    threading.Thread(target=loekke, daemon=True, name="i-ro").start()
 
 
 def _med_mere(svar: dict) -> dict:

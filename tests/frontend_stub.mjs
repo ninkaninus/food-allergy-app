@@ -3116,6 +3116,49 @@ const SCENER = {
     tjek('en tom mappe laves ikke', $('#mappe').hidden === true && /tom/.test($('#mappeErr').textContent), $('#mappeErr').textContent);
   },
 
+  async soeg_i_butik(){
+    localStorage.setItem('allergiscan.prefs.v2', JSON.stringify({allergens: ['aeg']}));
+    cfg.me = {authenticated: true, name: 'Mor', email: 'm@example.dk', role: 'curator'};
+    cfg.profiler = [{id: 1, allergens: [{slug: 'aeg', active: true}]}];
+    const V = (navn, butikker) => ({ean: '57' + navn.length, navn, status: 'safe', problemer: [], spor: [], gruppe: 'Kiks og kager', liste: true, butikker});
+    cfg.soeg = {antal: 2, vist: 2, varer: [V('Kiks', ['Netto', 'x<i>']), V('Vafler', [])], facetter: {status: {alle: 2, safe: 2}, gruppe: [], butik: [{navn: 'Netto', antal: 1}]}};
+    cfg.kopi = {hvem: 'm@example.dk', slugs: ['aeg'], spor: {aeg: 'strict'}, varer: [['Kiks', 'Helsekost'], ['Vafler', 'SuperBrugsen'], ['Mild ost', 'Netto']].map(([navn, b], i) =>
+      ({ean: '570000000095' + i, navn, maerke: null, gruppe: 'Kiks og kager', loes: false, status: 'safe', stale: false, problemer: [], spor: [], butikker: [b]}))};
+    const t = await start(), sidst = () => KALD.filter(u => u.startsWith('/api/soeg')).at(-1);
+    await t.soeg();
+    tjek('butikken står på varen', /<b>Netto, x&lt;i&gt;<\/b>/.test($('#sHits').innerHTML), $('#sHits').innerHTML);
+    tjek('og kan vælges', $('#sButik').hidden === false && /Netto \(1\)/.test($('#sButik').innerHTML));
+    $('#sButik').onchange({target: {value: 'Netto'}}); await vent(10);
+    tjek('der spørges om den', /butik=Netto/.test(sidst()), sidst());
+    tjek('og det siges', / i Netto/.test($('#sCount').textContent), $('#sCount').textContent);
+    cfg.soeg = {antal: 0, vist: 0, varer: [], facetter: {status: {alle: 0}, butik: [{navn: 'Netto', antal: 0}]}}; await t.soeg();
+    tjek('ingen: så siges det, at appen ikke kender dem alle', /kender ikke butikken på alle/.test($('#sHits').innerHTML), $('#sHits').innerHTML);
+    // Hun søger efter en vare, der findes, men ikke i Netto.
+    $('#sQ').value = 'smør'; $('#sQ').oninput({target: {value: 'smør'}}); await t.soeg();
+    tjek('det siges ikke, at varen ikke findes', !/Ingen af jeres varer hedder|loesDirekte/.test($('#sHits').innerHTML) && /»smør« i Netto/.test($('#sHits').innerHTML), $('#sHits').innerHTML);
+    await $('#alleButikker').onclick(); await vent(10);
+    tjek('og et tryk søger i dem alle', !/butik=/.test(sidst()) && /q=sm/.test(sidst()), sidst());
+    $('#sQ').value = ''; $('#sQ').oninput({target: {value: ''}}); await t.soeg();
+    // Står hun i en butik, følger listen med. Til hun selv vælger noget andet, eller butikken slutter.
+    $('#sButik').onchange({target: {value: ''}}); cfg.butik = {butikker: ['Netto', 'Lidl'], fast: null, nu: null, nu_til: null}; await t.refreshAuth(); await vent(20);
+    $('#butikNu').value = 'Lidl'; await $('#butikNu').onchange(); await t.soeg();
+    tjek('listen viser den butik, hun står i', /butik=Lidl/.test(sidst()), sidst());
+    tjek('og siger, at der kan være flere', /Der kan være flere/.test($('#sHint').textContent), $('#sHint').textContent);
+    $('#sButik').onchange({target: {value: ''}}); await vent(10); await t.soeg();
+    tjek('slået fra: det bliver det ved med', !/butik=/.test(sidst()), sidst());
+    cfg.udenNet = true; await t.refreshAuth(); await vent(20);
+    const find = async q => { $('#sQ').oninput({target: {value: q}}); await t.soeg(); return [...$('#sHits').innerHTML.matchAll(/<\/span><b>([^<]+)/g)].map(m => m[1]).join(); };
+    tjek('uden signal: »ost« er ikke Helsekost, og »rug« er ikke SuperBrugsen', await find('ost') === 'Mild ost' && await find('rug') === '', $('#sHits').innerHTML);
+    tjek('men butikken kan skrives', await find('brugsen') === 'Vafler' && await find('kiks helse') === 'Kiks', $('#sHits').innerHTML);
+    await find(''); cfg.udenNet = false; await t.refreshAuth(); await vent(20); await t.soeg();
+    tjek('også når signalet har været væk', !/butik=/.test(sidst()), sidst());
+    $('#butikNu').value = 'Netto'; await $('#butikNu').onchange(); await t.soeg(); tjek('en ny butik følges igen', /butik=Netto/.test(sidst()));
+    $('#butikNu').value = ''; await $('#butikNu').onchange(); await t.soeg(); tjek('ikke i butikken mere: hele listen', !/butik=/.test(sidst()), sidst());
+    $('#sButik').onchange({target: {value: 'Netto'}}); await vent(10);
+    const foer = sidst(); cfg.me = {authenticated: false}; await t.refreshAuth(); await t.soeg();
+    tjek('uden login spørges der ikke om butik', sidst() !== foer && !/butik=/.test(sidst()), sidst());
+  },
+
   async butik_paa_varen(){
     const A = '5700000000941', B = '5700000000942';
     cfg.me = {authenticated: false}; cfg.butik = {butikker: ['Netto', 'Lidl'], fast: null, nu: null, nu_til: null};

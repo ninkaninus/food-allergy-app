@@ -73,13 +73,13 @@ def test_billedet_laeses_ved_modtagelsen_og_kun_een_gang(som):
     assert {a["slug"]: a["state"] for a in d["allergens"]}["maelkeprotein"] == "contains"
 
 
-def test_forsiden_laeses_kun_naar_varen_mangler_et_navn(som):
-    """Til navneforslag (0.35.0). Har varen et navn, er der intet at bruge den til."""
+def test_forsiden_laeses_ogsaa_naar_varen_har_et_navn(som):
+    """Til navneforslag (0.35.0), og siden 0.78.0 også til butikkens logo."""
     _send(som["contributor"], "front")
     assert len(som["laest"]) == 1
     som["admin"].post(f"/api/products/{EAN}/navn", json={"name": "Majs"})
     _send(som["contributor"], "front")
-    assert len(som["laest"]) == 1
+    assert len(som["laest"]) == 2
 
 
 def test_navneforslag_kommer_fra_forsiden_og_gemmer_intet(som, monkeypatch):

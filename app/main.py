@@ -218,6 +218,16 @@ def _startup() -> None:
     init_db()
     besked.start(_venter_paa_svar)
     threading.Thread(target=_varm_op, daemon=True, name="opvarmning").start()
+    if os.getenv("LAES_I_RO", "1") == "1":
+        from .ocr_klient import start_i_ro
+
+        start_i_ro(_alle_billeder)
+
+
+def _alle_billeder() -> list[Path]:
+    mappe_ = _billedmappe()
+    with SessionLocal() as db:
+        return [mappe_ / f for f in db.scalars(select(ProductPhoto.fil).order_by(ProductPhoto.taget_at.desc(), ProductPhoto.id.desc()))]
 
 
 def _varm_op() -> None:
@@ -612,7 +622,16 @@ def _soegenoegle(s: str | None) -> str:
 _OGSAA = {_soegenoegle(k): tuple(map(_soegenoegle, v)) for k, v in OGSAA.items()}
 
 
-def _navnetraef(q: str, *dele: str | None) -> int:
+def _butiksord(x: str, butikker_: list[str] | tuple) -> bool:
+    """Er `x` en butik? Forrest i navnet, eller et langt stykke af det (»brugsen«). Ellers fandt »ost« alt fra Helsekost og »rug« alt fra SuperBrugsen."""
+    for b in butikker_:
+        ordene = re.findall(r"[^\W_]+", _soegenoegle(b))
+        if len(x) > 2 and any(o.startswith(x) or (len(x) > 4 and x in o) for o in [*ordene, "".join(ordene)]):
+            return True
+    return False
+
+
+def _navnetraef(q: str, *dele: str | None, butikker_: list[str] | tuple = ()) -> int:
     """
     Rammer søgningen varens navn og mærke? 2: ordene står der selv. 1: et andet
     ord for det samme gør (»smør« → »margarine«, se soegeord.py). 0: nej.
@@ -632,6 +651,8 @@ def _navnetraef(q: str, *dele: str | None) -> int:
     traef = 2
     for x in led:
         if x in navn if len(x) > 2 else any(o.startswith(x) for o in ordene):
+            continue
+        if _butiksord(x, butikker_):
             continue
         # Lange ord må stå bagest i et sammensat (»solsikkemargarine«) eller være
         # delt i to (»havre drik«). Korte ikke: »laks« ville ramme for meget.
@@ -3566,6 +3587,7 @@ def soeg(
     allergens: str | None = None,
     uden_navn: bool = False,
     gruppe_: str | None = Query(None, alias="gruppe"),
+    butik: str | None = Query(None, max_length=40),
     limit: int = 60,
     spor: str | None = Query(None, max_length=2000),
     hvem: str | None = Query(None, max_length=200),
@@ -3600,6 +3622,9 @@ def soeg(
 
       gruppe    kun én hylde (»Brød«), se app/grupper.py. `facetter.gruppe`
                 tæller dem i hyldernes egen rækkefølge
+      butik     kun varer, der kan købes dér (0.78.0), se app/butikker.py. Kun med
+                login; en vare uden kendt butik er ikke med. Navnet kan også
+                skrives i `q`: »kiks netto«
 
     Uden søgeord står varerne hylde for hylde. Med søgeord står det, der
     passer bedst, øverst.
@@ -3621,12 +3646,12 @@ def soeg(
     ord_ = [o for o in (normalize(t)[:60] for t in (uden or "").replace("\x00", "")[:1000].split(",")) if len(o) > 1][:10]
     # `login`: tror telefonen, at den er logget ind, og er den det ikke mere, er farverne her ikke familiens.
     with _soegeplads(bruger):
-        return {"login": bruger is not None, "nyt_saet": allergens is not None and _nyt_saet(db, bruger, slugs)} | _soeg(db, bruger, slugs, q=q, status=status, fri=fri, uden=ord_, uden_navn=uden_navn, gruppe_=gruppe_,
+        return {"login": bruger is not None, "nyt_saet": allergens is not None and _nyt_saet(db, bruger, slugs)} | _soeg(db, bruger, slugs, q=q, status=status, fri=fri, uden=ord_, uden_navn=uden_navn, gruppe_=gruppe_, butik=butik,
                  limit=max(1, min(limit, 200)), spor=spor, hvem=_hvem(hvem))
 
 
 def _soeg(db: Session, bruger: User | None, slugs: list[str], *, q: str = "", status: str = "alle",
-          fri: list[str] | tuple = (), uden: list[str] | tuple = (), uden_navn: bool = False, gruppe_: str | None = None, limit: int = 200,
+          fri: list[str] | tuple = (), uden: list[str] | tuple = (), uden_navn: bool = False, gruppe_: str | None = None, butik: str | None = None, limit: int = 200,
           spor=EGET, hvem: frozenset[int] = frozenset(), kun: dict | None = None) -> dict:
     # `kun`: én person fra _personer(), uanset hvem der tjekkes for lige nu. Se mappe().
     familier = [(kun["hh"], kun["slugs"], kun["spor"])] if kun else _pr_familie(db, bruger, slugs, spor, hvem)
@@ -3649,6 +3674,7 @@ def _soeg(db: Session, bruger: User | None, slugs: list[str], *, q: str = "", st
     # »Skjul også varer med jordbær«, når familien ikke tjekker for jordbær: så
     # er det slet ikke dømt endnu. Tæller KUN til at skjule, aldrig i dommen.
     ekstra = [s for s in fri if s not in slugs]
+    hvor = _butikker(db) if bruger is not None else {}      # hvor familien handler, er ikke for alle
 
     # Skrevne ord: både i teksten og i indekset, som også kender Open Food Facts' led.
     med_ordet = ix.varer_med(db, uden)
@@ -3674,6 +3700,7 @@ def _soeg(db: Session, bruger: User | None, slugs: list[str], *, q: str = "", st
             "navn": _visningsnavn(p) or "Uden navn",
             "gruppe": hylde(p),
             "maerke": p.brand,
+            "butikker": hvor.get(p.ean, []),
             "billede": p.image_url,
             "mini_url": f"/api/products/{p.ean}/foto/front/{foto}?mini=1" if foto else None,
             "loes": _er_loes(p.ean),
@@ -3705,7 +3732,7 @@ def _soeg(db: Session, bruger: User | None, slugs: list[str], *, q: str = "", st
         if uden_navn and not navnloes:
             continue
         # Navnet først: at dømme koster, at sammenligne et navn gør ikke.
-        ramt = _navnetraef(q, _visningsnavn(p) or "Uden navn", p.brand) if q else 2
+        ramt = _navnetraef(q, _visningsnavn(p) or "Uden navn", p.brand, butikker_=hvor.get(p.ean, [])) if q else 2
         if not ramt and soegt_hylde and hylde(p) == soegt_hylde:
             ramt = 1
         if not ramt:
@@ -3731,8 +3758,11 @@ def _soeg(db: Session, bruger: User | None, slugs: list[str], *, q: str = "", st
     def match_gruppe(k: dict) -> bool:
         return not gruppe_ or k["gruppe"] == gruppe_
 
+    def match_butik(k: dict) -> bool:
+        return not butik or bruger is None or butik in k["butikker"]
+
     def filtrer(*undtag: str) -> list[dict]:
-        proever = {"status": match_status, "fri_for": match_fri, "gruppe": match_gruppe}
+        proever = {"status": match_status, "fri_for": match_fri, "gruppe": match_gruppe, "butik": match_butik}
         aktive = [f for navn, f in proever.items() if navn not in undtag]
         return [k for k in kandidater if all(f(k) for f in aktive)]
 
@@ -3745,11 +3775,13 @@ def _soeg(db: Session, bruger: User | None, slugs: list[str], *, q: str = "", st
     }
     hylder = [k["gruppe"] for k in filtrer("gruppe")]
     raekkefoelge = [*GRUPPER, ANDET]
+    i_butik = [b for k in filtrer("butik") for b in k["butikker"]] if bruger is not None else []
     facetter = {
         "status": status_antal,
         "gruppe": [{"navn": g, "antal": hylder.count(g)} for g in raekkefoelge
                    # Den valgte er altid med, også tom: ellers kan den ikke slås fra.
                    if g in hylder or g == gruppe_],
+        "butik": [{"navn": b, "antal": n} for b in butikker.BUTIKKER if (n := i_butik.count(b)) or b == butik] if bruger is not None else [],
     }
 
     traef = filtrer()
@@ -3790,24 +3822,26 @@ def kopi(
         "slugs": slugs,
         **{n: v for n, v in personer(user, db).items() if n in ("afventer", "hos", "personer")},      # i samme svar: ellers kunne den siges at gælde en, der ikke er med
         "spor": {s: valg[s] for s in slugs if s in valg},
-        "varer": [{n: v[n] for n in ("ean", "navn", "maerke", "gruppe", "loes", "status", "stale", "problemer", "spor", "gentjek")}
+        "varer": [{n: v[n] for n in ("ean", "navn", "maerke", "gruppe", "loes", "status", "stale", "problemer", "spor", "gentjek", "butikker")}
                   for v in (_soeg(db, user, slugs, limit=10**6)["varer"] if slugs else [])],
     }
 
 
-def _butikker(db: Session, eans: list[str]) -> dict[str, list[str]]:
-    """{stregkode: butikker}: det, mennesker har sagt, og kædens eget navn på pakken. Det, et menneske har taget af, bliver af."""
+def _butikker(db: Session, eans: list[str] | None = None) -> dict[str, list[str]]:
+    """{stregkode: butikker}: det, mennesker har sagt, og kædens eget navn på pakken. Det, et menneske har taget af, bliver af.
+    Uden `eans` er det alle varer."""
     from .ocr_klient import raa_tekst
 
     sagt: dict[str, dict[str, bool]] = {}
-    for r in db.scalars(select(ProductButik).where(ProductButik.product_ean.in_(eans))):
+    kun = lambda q, felt: q if eans is None else q.where(felt.in_(eans))  # noqa: E731
+    for r in db.scalars(kun(select(ProductButik), ProductButik.product_ean)):
         sagt.setdefault(r.product_ean, {})[r.butik] = r.vaek
     mappe_, laest = _billedmappe(), {}
-    for ean, fil in db.execute(select(ProductPhoto.product_ean, ProductPhoto.fil).where(ProductPhoto.product_ean.in_(eans))):
+    for ean, fil in db.execute(kun(select(ProductPhoto.product_ean, ProductPhoto.fil), ProductPhoto.product_ean)):
         laest.setdefault(ean, []).append(raa_tekst(mappe_ / fil))
-    maerker = dict(db.execute(select(Product.ean, Product.brand).where(Product.ean.in_(eans))).all())
+    maerker = dict(db.execute(kun(select(Product.ean, Product.brand), Product.ean)).all())
     return {e: butikker.i_orden({b for b, vaek in sagt.get(e, {}).items() if not vaek}
-                                | {b for b in butikker.paa_pakken(maerker.get(e), laest.get(e, [])) if not sagt.get(e, {}).get(b)}) for e in eans}
+                                | {b for b in butikker.paa_pakken(maerker.get(e), laest.get(e, [])) if not sagt.get(e, {}).get(b)}) for e in (maerker if eans is None else eans)}
 
 
 def _laes_forsider(db: Session, eans: list[str]) -> None:
@@ -3949,16 +3983,13 @@ def mappe(
     uset = {e for e, at in nyeste.items() if e in svaret and at > svaret[e] and not _er_loes(e)}
     varer, tvivl, mangler = [], [], []
     for v in _soeg(db, user, p["slugs"], limit=10**6, status="safe", kun=p)["varer"]:
-        kort = {n: v[n] for n in ("ean", "navn", "maerke", "gruppe", "loes", "mini_url")}
+        kort = {n: v[n] for n in ("ean", "navn", "maerke", "gruppe", "loes", "mini_url", "butikker")}
         if v["stale"] or v["uenig"] or v["gentjek"] or v["problemer"] or v["anden_siger_nej"] or v["ean"] in uset:
             tvivl.append(kort)
         elif v["navn"] == "Uden navn" or not (v["mini_url"] or v["loes"]):
             mangler.append(kort)
         else:
             varer.append(kort)
-    hvor = _butikker(db, [v["ean"] for v in varer])
-    for v in varer:
-        v["butikker"] = hvor[v["ean"]]
     _laes_forsider(db, [v["ean"] for v in varer if not v["butikker"] and not v["loes"]])
     allergener = [RULES.allergens[s]["meta"]["name_da"] for s in p["slugs"]]
     # Ellers læser hun »kan indeholde spor af mælk« på en vare, mappen siger er i orden, og ved ikke, hvad der gælder.
@@ -4402,14 +4433,11 @@ def gem_foto(
             (mappe / fil).unlink(missing_ok=True)
             (mappe / mini_fil).unlink(missing_ok=True)
             raise
-    uden_navn = not (_visningsnavn(db.get(Product, ean)) or "").strip()
-    if slags == "deklaration" or uden_navn:
-        from .ocr_klient import forlaes
+    from .ocr_klient import forlaes
 
-        # Læs den nu, ikke først når nogen spørger: dagplejerens billeder er
-        # så klar, når familien åbner »Mangler svar«. Forsiden kun for navnets
-        # skyld (navneforslag.py).
-        forlaes(mappe / fil, prio=0 if slags == "deklaration" else 1)
+    # Læs den nu, ikke først når nogen spørger: dagplejerens billeder er så klar, når familien åbner
+    # »Mangler svar«. Også forsiden af en vare med et navn: dér står butikkens logo (0.78.0).
+    forlaes(mappe / fil, prio=0 if slags == "deklaration" else 1)
     foto_id = f.id
     # En ny vare findes først nu, så scannet() kunne ikke give den butikken. Ventede billedet længe, står hun der ikke mere.
     if ny_vare and alder < 3600:

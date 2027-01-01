@@ -41,6 +41,8 @@ os.environ.setdefault("KRAEV_FORSIDE", "0")
 # 137 slags frugt og grønt i hver tom database ville forstyrre alle, der tæller varer.
 # tests/test_loese.py lægger dem i og prøver dem.
 os.environ.setdefault("SAA_FRUGT", "0")
+# Læsningen i baggrunden ville blande sig i de tests, der tæller, hvad der er læst. tests/test_laes_i_ro.py prøver den.
+os.environ.setdefault("LAES_I_RO", "0")
 
 import pytest
 from sqlalchemy import event

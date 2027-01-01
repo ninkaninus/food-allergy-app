@@ -112,7 +112,7 @@ def test_tom_soegning_og_ugyldig_status(client):
 def test_facetter_taeller_status_uden_arket(client):
     r = client.get("/api/soeg", params={"allergens": "maelkeprotein", "q": "testbrød"})
     f = r.json()["facetter"]
-    assert set(f.keys()) == {"status", "gruppe"}
+    assert set(f.keys()) == {"status", "gruppe", "butik"}
     assert f["status"]["alle"] == 4
     assert f["status"]["safe"] == 1
     assert f["status"]["unsafe"] == 2
@@ -141,7 +141,7 @@ def test_svaret_er_en_flad_liste_uden_arkfelter(client):
     """0.25.0: ingen grupper/hylder, ingen kategori, ingen liste_id/
     paa_listen — det gamle regneark er væk, og hver vare har en EAN."""
     v = _hent(client, q="testbrød")[0]
-    assert set(v.keys()) == {"ean", "navn", "loes", "gruppe", "maerke", "billede", "mini_url", "status",
+    assert set(v.keys()) == {"ean", "navn", "butikker", "loes", "gruppe", "maerke", "billede", "mini_url", "status",
                               "stale", "uenig", "problemer", "spor", "liste", "gentjek"}
     assert v["ean"]
 

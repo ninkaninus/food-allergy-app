@@ -73,6 +73,8 @@ services:
       # OCR-containeren. Svarer den ikke, falder appen tilbage til den
       # indbyggede Tesseract-læsning — svagere, men appen dør ikke.
       OCR_URL: "${OCR_URL:-http://ocr:8000}"
+      # 0 slår læsningen af gamle billeder i baggrunden fra (0.78.0). Nye læses stadig med det samme.
+      LAES_I_RO: "${LAES_I_RO:-1}"
     depends_on:
       ocr:
         condition: service_started

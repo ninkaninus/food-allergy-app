@@ -3,6 +3,15 @@
 Skrevet til dem, der bruger appen — ikke til dem, der læser commits.
 Nyeste øverst. Vises i appen via »Nyheder« i bunden.
 
+## 0.78.0 — 1. januar 2027
+
+- **Appen finder selv butikken i baggrunden.** Hvert nyt billede bliver tjekket for butikkens navn og logo, når det kommer ind.
+  Ældre billeder, der ikke er tjekket, bliver taget ét ad gangen, når serveren har ro. Nye billeder går altid foran.
+- **Find varer i en bestemt butik.** Under »Find vare« kan du vælge butik, og butikken står på varerne. Du kan også skrive
+  den: »kiks netto«. Det virker også uden signal.
+- **Står du i en butik,** og har du valgt den på »Scan«, viser »Find vare« af sig selv det, der er dér. Vælg »Alle butikker« for at se alt.
+- **Nettos egne varer kendes nu også,** fx ØGO, Egelykke og næmt. De siger »for Netto« bag på pakken.
+
 ## 0.77.0 — 1. januar 2027
 
 - **Kun de ændrede sider i mappen skal skiftes.** Appen husker, hvad der er skrevet ud, og varerne bliver på deres side.

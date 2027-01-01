@@ -21,7 +21,9 @@ def _paa(c, ean=EAN):
 @pytest.mark.parametrize("maerke, tekst, ud", [
     ("REMA 1000", "", {"REMA 1000"}), ("Opdigtet, Rema 1000", "", {"REMA 1000"}), (None, "Produceret for REMA 1000. www.rema1000.dk", {"REMA 1000"}),
     (None, "REMA 1OOO", {"REMA 1000"}), (None, "remad 1000 g", set()), ("Änglamark", "", {"Coop"}), (None, "Coop Danmark A/S", {"Coop"}),
-    (None, "et budget på 100 kr", set()), ("Budget", "", {"føtex", "Bilka"}), (None, "", set()), ("", "First Price", {"MENY", "SPAR", "Min Købmand"}),
+    (None, "Produceret af Opdigtet A/S,\nDanmark for Netto, netto.dk", {"Netto"}), (None, "Produceret i Danmark for:\nNetto, DK-4600 Køge", {"Netto"}),
+    (None, "Deutschland für Netto ApS & Co. KG", {"Netto"}), (None, "NETTOVÆGT: 400 g\nNetto: 400 g\nNETTO 400 g", set()), (None, "vægt for netto 100 g", set()), (None, "400 g netto. De bedste", set()), (None, "400 g netto. DK-ØKO-100", set()), (None, "www.netto.dk", {"Netto"}), (None, "netto. dk", {"Netto"}),
+    (None, "Fremstillet for Coop af Opdigtet A/S", {"Coop"}), (None, "COOPERL ARC", set()), (None, "et budget på 100 kr", set()), ("Budget", "", {"føtex", "Bilka"}), (None, "", set()), ("", "First Price", {"MENY", "SPAR", "Min Købmand"}),
 ])
 def test_kaedens_eget_navn_paa_pakken(maerke, tekst, ud):
     assert b.paa_pakken(maerke, [tekst]) == ud and ud <= set(b.BUTIKKER)
@@ -112,6 +114,26 @@ def test_hvem_maa_og_hvad(hus, ren):  # noqa: F811
     c = hus["mor"]
     assert c.post(f"/api/products/{EAN}/butik", json={"butik": "<b>x"}).status_code == 400 and c.put("/api/butik", json={"nu": "x"}).status_code == 400
     assert c.post("/api/products/5709999999999/scannet").status_code == 404
+
+
+def test_butikken_kan_soeges(hus, forsider, ren):  # noqa: F811
+    c = hus["mor"]
+    c.post(f"/api/products/{EAN}/butik", json={"butik": "Netto"})
+    c.post(f"/api/products/{NY}/butik", json={"butik": "REMA 1000"})
+    def soeg(k=c, **q):
+        d = k.get("/api/soeg", params={"allergens": M, "limit": 200, **q}).json()
+        return {v["ean"] for v in d["varer"]} & {EAN, NY}, d
+    assert soeg(butik="Netto")[0] == {EAN} and soeg(q="kiks netto")[0] == {EAN} and soeg(q="rema")[0] == {NY} and soeg(q="kiks")[0] == {EAN, NY}
+    d = soeg(butik="Netto")[1]
+    assert {(b["navn"], b["antal"]) for b in d["facetter"]["butik"]} >= {("Netto", 1), ("REMA 1000", 1)}, "de andre kan stadig vælges"
+    assert next(v for v in c.get("/api/kopi").json()["varer"] if v["ean"] == EAN)["butikker"] == ["Netto"], "også uden signal"
+    ud = soeg(hus["anonym"], butik="Netto")
+    assert ud[0] == {EAN, NY} and ud[1]["facetter"]["butik"] == [] and not any(v["butikker"] for v in ud[1]["varer"])
+    assert soeg(hus["anonym"], q="netto")[0] == set(), "en gæst kan heller ikke gætte sig frem"
+    c.post(f"/api/products/{EAN}/butik", json={"butik": "Helsekost"})
+    c.post(f"/api/products/{NY}/butik", json={"butik": "SuperBrugsen"})
+    assert soeg(q="ost")[0] == set() == soeg(q="rug")[0], "»ost« er ikke Helsekost, og »rug« er ikke SuperBrugsen"
+    assert soeg(q="helse")[0] == {EAN} and soeg(q="brugsen")[0] == {NY} and soeg(q="rema 1000")[0] == {NY} == soeg(q="rema1000")[0]
 
 
 def test_slettes_varen_er_butikken_ogsaa_vaek(hus, ren):  # noqa: F811

@@ -319,10 +319,10 @@ details.sec>summary{padding:14px 0;margin:-14px 0;font-size:11px;letter-spacing:
 .hits .chips li{display:block;padding:0;border:0}
 /* En menu og ikke knapper: elleve hylder fyldte den halve skærm, og på én linje
    skulle man skubbe langt til højre for at se dem. Telefonen åbner den som en liste. */
-.svalg{display:flex;gap:8px;margin:12px 0 0}
-#sHylde,#sUdenKnap,#koeSort{font-family:inherit;font-size:16px;font-weight:700;flex:1 1 0;min-width:0;min-height:48px;padding:12px;margin:0;
+.svalg{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+#sHylde,#sButik,#sUdenKnap,#koeSort{font-family:inherit;font-size:16px;font-weight:700;flex:1 1 40%;min-width:0;min-height:48px;padding:12px;margin:0;
   border:1.5px solid var(--rule);background:var(--surface);color:var(--ink);text-align:left}
-#sHylde.valgt,#sUdenKnap[aria-expanded="true"]{border-color:var(--ink)}
+#sHylde.valgt,#sButik.valgt,#sUdenKnap[aria-expanded="true"]{border-color:var(--ink)}
 #sUdenBoks{margin:8px 0 0}
 #sUdenBoks .chips{margin:10px 0 0}
 #sUdenValgt:not(:empty){margin:10px 0 0}
@@ -678,6 +678,7 @@ footer a{color:var(--muted)}
       <ul class="chips" id="sStatus" style="margin:12px 0 0" aria-label="Vis kun"></ul>
       <div class="svalg">
         <select id="sHylde" aria-label="Vælg hylde" hidden></select>
+        <select id="sButik" aria-label="Vælg butik" hidden></select>
         <button type="button" id="sUdenKnap" aria-expanded="false" aria-controls="sUdenBoks" hidden>Skjul varer med</button>
       </div>
       <!-- Et led i søgningen: samme liste, samme farver. Kan kun skjule. -->
@@ -2324,7 +2325,7 @@ let skjultSiden = 0;
    hun trykker, når hun kommer tilbage, og hvert femte minut. Er der en ny version (eller en, der er
    rullet tilbage), hentes siden forfra, men KUN når intet kan gå tabt: se optagetAf(). Hun lander,
    hvor hun var. */
-const SIDE_VERSION = '0.77.0';          // skal være den i app/version.py; tests/test_version.py holder øje
+const SIDE_VERSION = '0.78.0';          // skal være den i app/version.py; tests/test_version.py holder øje
 const IGEN = 'allergiscan.igen', PROEVET = 'allergiscan.opdateret-til';
 let nyVersion = null, versionKl = 0, svarKl = 0, sidsteTryk = 0, fotoKl = 0, opdaterUr = null;
 const lagret = {hent(n){ try { return JSON.parse(sessionStorage.getItem(n)); } catch { return null; } },
@@ -2371,7 +2372,7 @@ function opdaterSelv(til){
   if(!nyVersion || optagetAf()) return false;
   if(!lagret.gem(PROEVET, {til: nyVersion, kl: Date.now()})) return false;     // kan den ikke huske det, kunne den køre i ring
   const {fri, uden, ...soegt} = soegState;
-  lagret.gem(IGEN, {view: AKTUEL_VIEW, fra: SIDE_VERSION, ean: LAST?.ean, soeg: {...soegt, fri: [...fri], uden: [...uden]}, ...til});
+  lagret.gem(IGEN, {view: AKTUEL_VIEW, fra: SIDE_VERSION, ean: LAST?.ean, soeg: {...soegt, fri: [...fri], uden: [...uden]}, fulgt: butikFulgt, ...til});
   location.reload();
   return true;
 }
@@ -2398,7 +2399,7 @@ function fortsaet(){
     $('#opdateretNyt').onclick = () => { if(AKTUEL_VIEW !== 'prefs') document.querySelector('nav.tabs button[data-view="prefs"]').click(); $('#relLink').onclick?.({preventDefault(){}}); };
   }
   // Hele søgningen, også »Skjul varer med«: var den væk, ville hun tro, at varerne stadig var skjult.
-  if(i.soeg){ Object.assign(soegState, i.soeg, {fri: new Set(i.soeg.fri), uden: new Set(i.soeg.uden)}); $('#sQ').value = soegState.q; }
+  if(i.soeg){ Object.assign(soegState, i.soeg, {fri: new Set(i.soeg.fri), uden: new Set(i.soeg.uden)}); butikFulgt = i.fulgt || null; $('#sQ').value = soegState.q; }
   if(['filter', 'koe', 'prefs'].includes(i.view) && (i.view !== 'koe' || KAN_BEKRAEFTE)) document.querySelector(`nav.tabs button[data-view="${i.view}"]`).click();
   if(i.view === 'scan' && /^\d{8,14}$/.test(i.ean || '')) lookup(i.ean);
   else if(i.y) setTimeout(() => window.scrollTo(0, i.y), 600);
@@ -2890,19 +2891,22 @@ function malUdenNet(){
   if(UDEN_NET) $('#udenNet').innerHTML = `<b>Ingen forbindelse.</b> Appen bruger det, telefonen hentede ${kopiNaar()}. Du kan scanne kendte varer og tage billeder af nye.`;
 }
 // Samme form som svaret fra /api/soeg, så listen males af den samme kode.
-function soegIKopi({q, status, udenNavn, gruppe}){
+function soegIKopi({q, status, udenNavn, gruppe, butik}){
   if(!kopiPasser()) return null;
   const ens = t => String(t || '').toLowerCase().replaceAll('ø', 'oe').replaceAll('å', 'aa').replaceAll('æ', 'ae'), ord = ens(q).split(/\s+/).filter(Boolean);
   const hylde = ens(q).trim();
+  // Som _butiksord() på serveren: »ost« er ikke Helsekost.
+  const iButik = (o, bs) => o.length > 2 && (bs || []).some(b => [...ens(b).split(/[^a-z0-9]+/), ens(b).replace(/[^a-z0-9]/g, '')].some(x => x.startsWith(o) || (o.length > 4 && x.includes(o))));
   const alle = KOPI.varer.map(v => ({...v, status: kopiStatus(v) === 'gammel' ? 'unverified' : v.status, mini_url: null}))
-    .filter(v => ord.every(o => ens(v.navn + ' ' + (v.maerke || '')).includes(o)) || (hylde && ens(v.gruppe) === hylde))
+    .filter(v => ord.every(o => ens(v.navn + ' ' + (v.maerke || '')).includes(o) || iButik(o, v.butikker)) || (hylde && ens(v.gruppe) === hylde))
     .filter(v => !udenNavn || v.navn === 'Uden navn');
   const er = (v, s) => s === 'alle' || (s === 'uafklaret' ? v.status === 'caution' || v.status === 'unverified' : v.status === s);
-  const paa = v => !gruppe || v.gruppe === gruppe, valgte = alle.filter(paa), varer = valgte.filter(v => er(v, status));
-  const hylder = new Map(); for(const v of alle.filter(v => er(v, status))) hylder.set(v.gruppe, (hylder.get(v.gruppe) || 0) + 1);
+  const iB = v => !butik || (v.butikker || []).includes(butik), paa = v => !gruppe || v.gruppe === gruppe, valgte = alle.filter(v => paa(v) && iB(v)), varer = valgte.filter(v => er(v, status));
+  const butikker = new Map(butik ? [[butik, 0]] : []); for(const v of alle.filter(v => er(v, status) && paa(v))) for(const b of v.butikker || []) butikker.set(b, (butikker.get(b) || 0) + 1);
+  const hylder = new Map(); for(const v of alle.filter(v => er(v, status) && iB(v))) hylder.set(v.gruppe, (hylder.get(v.gruppe) || 0) + 1);
   return {kopi: kopiNaar(), antal: varer.length, vist: Math.min(varer.length, 200), varer: varer.slice(0, 200), sikre_uden_navn: 0,
     facetter: {status: Object.fromEntries(['alle', 'safe', 'uafklaret', 'unsafe'].map(s => [s, valgte.filter(v => er(v, s)).length])),
-      gruppe: [...hylder].map(([navn, antal]) => ({navn, antal}))}};
+      gruppe: [...hylder].map(([navn, antal]) => ({navn, antal})), butik: [...butikker].map(([navn, antal]) => ({navn, antal}))}};
 }
 // Så appen kan åbnes uden signal. Service workeren gemmer siden og stregkodelæseren, aldrig et svar.
 let skalGemt = false;
@@ -4503,7 +4507,7 @@ async function malNavneforslag(ean, foto, ul, felt, note, roert = () => false){
 /* ---------- søgning (butiks-agtig) ---------- */
 // »Sikre« fra start: man søger for at finde noget, man kan købe. En grå vare
 // under overskriften »smør« læses som et forslag, uanset hvad der står på den.
-const soegState = {q:'', status:'safe', fri:new Set(), uden:new Set(), udenNavn:false, gruppe:''};
+const soegState = {q:'', status:'safe', fri:new Set(), uden:new Set(), udenNavn:false, gruppe:'', butik:''};
 // Det sæt, rækkerne på skærmen er dømt efter.
 let soegSaet = '';
 let soegTimer;
@@ -4603,7 +4607,7 @@ async function soeg(){
     $('#sStatus').innerHTML = '';
     malUden(false);
     $('#sHint').textContent = '';
-    $('#sUdenNavn').hidden = $('#sHylde').hidden = true;
+    $('#sUdenNavn').hidden = $('#sHylde').hidden = $('#sButik').hidden = true;
     soegSaet = '';
     // Ét spørgsmål, ét sted formuleret — se vaelgBesked(). Listen sagde
     // før "Vælg allergener" til alle, også til en bidragyder, der ikke
@@ -4619,7 +4623,8 @@ async function soeg(){
   }
   // Fanget her: svaret gælder dét, der blev spurgt om, ikke det, feltet
   // eller indstillingerne siger, når det kommer.
-  const {q, status, udenNavn, gruppe} = soegState, saet = effektivAllergener().join(',');
+  foelgButik();
+  const {q, status, udenNavn, gruppe} = soegState, butik = USER ? soegState.butik || '' : '', saet = effektivAllergener().join(',');
   const p = new URLSearchParams({
     q, status, limit: 200,
     // Ikke-tom, fordi vagten ovenfor står imellem.
@@ -4632,10 +4637,11 @@ async function soeg(){
   malUden(!UDEN_NET || !!skjult);
   if(udenNavn) p.set('uden_navn', '1');
   if(gruppe) p.set('gruppe', gruppe);
+  if(butik) p.set('butik', butik);
 
   const toem = tekst => {
     $('#sHits').innerHTML = $('#sStatus').innerHTML = '';
-    $('#sUdenNavn').hidden = $('#sHylde').hidden = true;
+    $('#sUdenNavn').hidden = $('#sHylde').hidden = $('#sButik').hidden = true;
     $('#sCount').textContent = tekst;
   };
   // Et »Sikker« fra før, der blev slået et allergen til, må ikke stå og vente
@@ -4692,14 +4698,20 @@ async function soeg(){
     + hylder.map(h => `<option value="${esc(h.navn)}"${h.navn === gruppe ? ' selected' : ''}>${esc(h.navn)} (${h.antal})</option>`).join('');
   hylde.value = gruppe;
   hylde.classList.toggle('valgt', !!gruppe);
+  const butikker = d.facetter.butik || [], bv = $('#sButik');
+  bv.hidden = !butikker.length;
+  bv.innerHTML = `<option value="">Alle butikker</option>` + butikker.map(b => `<option value="${esc(b.navn)}"${b.navn === butik ? ' selected' : ''}>${esc(b.navn)} (${b.antal})</option>`).join('');
+  bv.value = butik;
+  bv.classList.toggle('valgt', !!butik);
 
   malUden(!d.kopi);
-  $('#sHint').textContent = d.kopi ? `Ingen forbindelse. Listen er hentet ${d.kopi}, og kan være ændret siden. Læs altid etiketten.`
+  $('#sHint').textContent = (butik ? `Kun varer, appen ved kan købes i ${butik}. Der kan være flere: vælg »Alle butikker« for at se alt. ` : '')
+    + (d.kopi ? `Ingen forbindelse. Listen er hentet ${d.kopi}, og kan være ændret siden. Læs altid etiketten.`
     : skjult ? `Kun varer, hvor appen har fundet ${skjult}, er skjult. »Sikker« gælder stadig kun: ${saetNavne()}. Læs altid etiketten.`
-    : 'Sikre varer er dem, et menneske har bekræftet mod emballagen. Læs altid etiketten.';
+    : 'Sikre varer er dem, et menneske har bekræftet mod emballagen. Læs altid etiketten.');
 
   const sikre = status === 'safe', om = q ? ` for »${q}«` : udenNavn ? ' uden navn' : '',
-    paaHylde = gruppe ? ` på hylden »${gruppe}«` : '';
+    paaHylde = (gruppe ? ` på hylden »${gruppe}«` : '') + (butik ? ` i ${butik}` : '');
   $('#sCount').textContent = d.antal
     ? `${d.antal} ${sikre ? (d.antal === 1 ? 'sikker ' : 'sikre ') : ''}${d.antal === 1 ? 'vare' : 'varer'}${om}${paaHylde}`
       + (d.antal > d.vist ? ` — viser de ${d.vist} første` : '')
@@ -4721,7 +4733,7 @@ async function soeg(){
   // Samme række som under »Mangler svar«. Billedet er det, man leder efter på hylden.
   const vare = v => `<li>${v.mini_url ? `<img class="mini" src="${esc(v.mini_url)}" alt="" loading="lazy">` : ''}
       <span class="tekst"><span class="dot ${dot(v.status)}" style="display:inline-block;vertical-align:-2px;margin-right:8px"></span><b>${esc(v.navn)}</b>
-        <span class="sub"><br><b>${SOEG_ORD[v.status] || 'Ved det ikke'}</b> · ${esc(forklaring(v))}${v.maerke ? ' · ' + esc(v.maerke) : ''}${v.stale ? ' · <b>opskrift ændret</b>' : ''}${v.gentjek ? ' · <b>bedt om gentjek</b>' : ''}${ulaest(v)}</span></span>
+        <span class="sub"><br><b>${SOEG_ORD[v.status] || 'Ved det ikke'}</b> · ${esc(forklaring(v))}${v.maerke ? ' · ' + esc(v.maerke) : ''}${v.butikker?.length ? ` · <b>${v.butikker.map(esc).join(', ')}</b>` : ''}${v.stale ? ' · <b>opskrift ændret</b>' : ''}${v.gentjek ? ' · <b>bedt om gentjek</b>' : ''}${ulaest(v)}</span></span>
       <button class="link" data-ean="${esc(v.ean)}" style="padding:13px 0 13px 14px" aria-label="Åbn ${esc(v.navn)}">åbn</button></li>`;
 
   // Tomt kan skyldes to helt forskellige ting, og de kræver hver sin
@@ -4735,11 +4747,12 @@ async function soeg(){
     .filter(Boolean).join(', og ');
   const sTom = sikre && f.alle
     ? `Ingen sikre varer${esc(om)}${esc(paaHylde)}${skjult ? `, når ${esc(skjult)} er skjult` : ''}. ${andre}. Tryk på knapperne ovenfor for at se dem.`
-    : q && !f.alle && !skjult
+    : q && !f.alle && !skjult && !butik
     ? `Ingen af jeres varer hedder »${esc(q)}«. Scan den, så kommer den på listen.`
       + (USER ? `<br><button class="link" type="button" id="loesDirekte" style="padding:13px 0">Er det frugt eller grønt? Tilføj »${esc(q)}« uden stregkode</button>` : '')
     : f.alle ? 'Ingen træf. Tryk på »Alle« for at se resten.'
       : skjult ? `Ingen varer${esc(om)}${esc(paaHylde)}, når ${esc(skjult)} er skjult. Fjern et af valgene ovenfor for at se flere.`
+      : butik ? `Ingen varer${esc(om)}${esc(paaHylde)}.`
       : gruppe ? `Ingen varer${esc(paaHylde)}. Vælg »Alle hylder« for at se resten.`
       : udenNavn ? 'Alle varer har et navn.'
       : 'Listen fyldes, når I scanner varer.';
@@ -4748,9 +4761,10 @@ async function soeg(){
   $('#sHits').innerHTML = d.varer.length
     ? d.varer.map((v, i) => (delt && v.gruppe !== d.varer[i - 1]?.gruppe
         ? `<li class="hylde"><h4>${esc(v.gruppe)}</h4></li>` : '') + vare(v)).join('')
-    : `<li class="none">${sTom}</li>`;
+    : `<li class="none">${sTom}${butik ? ' Appen kender ikke butikken på alle varer. <button class="link" type="button" id="alleButikker" style="padding:13px 0">Søg i alle butikker</button>' : ''}</li>`;
+  if(!d.varer.length && butik) $('#alleButikker').onclick = () => { soegState.butik = ''; soeg(); };
 
-  if(!d.varer.length && q && !f.alle && !skjult && USER) $('#loesDirekte').onclick = () => tilfoejLoes(q);
+  if(!d.varer.length && q && !f.alle && !skjult && !butik && USER) $('#loesDirekte').onclick = () => tilfoejLoes(q);
 
   // En vare uden navn kan ingen søgning finde. Sig det, ellers ser den ud til
   // at mangle — og vis dem med billede, så de kan kendes og få et navn.
@@ -4761,7 +4775,7 @@ async function soeg(){
     : `${n} ${n === 1 ? 'sikker vare har' : 'sikre varer har'} intet navn, så søgningen kan ikke finde ${n === 1 ? 'den' : 'dem'}. `
       + `<button class="link" id="sNavnGo">Vis ${n === 1 ? 'den' : 'dem'}</button>`;
   $('#sNavnGo').onclick = () => {
-    Object.assign(soegState, {q: '', gruppe: '', status: 'safe', udenNavn: !udenNavn});
+    Object.assign(soegState, {q: '', gruppe: '', butik: '', status: 'safe', udenNavn: !udenNavn});
     soegState.fri.clear(); soegState.uden.clear();      // tallet er talt uden dem
     $('#sQ').value = '';
     clearTimeout(soegTimer);
@@ -4780,6 +4794,7 @@ async function soeg(){
 }
 
 $('#sHylde').onchange = e => { soegState.gruppe = e.target.value; soeg(); };
+$('#sButik').onchange = e => { soegState.butik = e.target.value; soeg(); };
 $('#sQ').onkeydown = e => { if(e.key === 'Enter'){ soeg(); $('#sQ').blur?.(); } };
 $('#sQ').oninput = e => {
   soegState.q = e.target.value.trim();
@@ -5228,9 +5243,22 @@ function malPersoner(){
    Kun til at handle efter, også fra mappen på papir. Siger aldrig noget om, hvorvidt den er sikker. */
 let BUTIK = null, butikHentet = null;
 const butikValg = (valgt, ingen) => `<option value="">${ingen}</option>` + BUTIK.butikker.map(b => `<option${b === valgt ? ' selected' : ''}>${esc(b)}</option>`).join('');
-function malButik(){
+// Står hun i en butik, viser »Find vare« det, der er dér (0.78.0). Kun når butikken SKIFTER: har hun selv valgt
+// »Alle butikker« bagefter, bliver det stående. Slutter den, er listen hel igen.
+let butikFulgt = null, butikTil = 0;
+function foelgButik(){
   // Den midlertidige slutter af sig selv, også mens appen står åben.
   if(BUTIK?.nu && Date.parse(BUTIK.nu_til) <= Date.now()) BUTIK = {...BUTIK, nu: null, nu_til: null};
+  // Forsvandt signalet, eller er den ikke hentet endnu, ved vi ikke, om den er skiftet. Så må hendes eget valg ikke gå tabt.
+  if(USER && !BUTIK && !(butikTil && butikTil <= Date.now())) return;
+  const nu = (USER && BUTIK?.nu) || null;
+  butikTil = nu ? Date.parse(BUTIK.nu_til) : 0;
+  if(nu === butikFulgt) return;
+  if(nu) soegState.butik = nu; else if(soegState.butik === butikFulgt) soegState.butik = '';
+  butikFulgt = nu;
+}
+function malButik(){
+  foelgButik();
   const til = !!USER && !UDEN_NET && !!BUTIK;
   $('#butikLinje').hidden = $('#butikBoks').hidden = !til;
   if(!til) return;
@@ -5252,7 +5280,7 @@ async function vaelgButik(krop, sig){
   return s.ok;
 }
 $('#butikNu').onchange = async () => { const b = $('#butikNu').value;
-  if(await vaelgButik({nu: b || null}, t => { $('#scanHint').textContent = t; }) && b) $('#scanHint').textContent = `Alt, du scanner de næste tre timer, kan købes i ${b}.`; };
+  if(await vaelgButik({nu: b || null}, t => { $('#scanHint').textContent = t; }) && b) $('#scanHint').textContent = `Alt, du scanner de næste tre timer, får butikken ${b}, og »Find vare« viser, hvad der er dér.`; };
 $('#butikFast').onchange = () => vaelgButik({fast: $('#butikFast').value || null}, t => { $('#butikSagt').hidden = false; $('#butikSagt').textContent = t || 'Gemt.'; });
 function malButikVare(){
   const b = LAST?.product?.butikker;
