@@ -3,6 +3,16 @@
 Skrevet til dem, der bruger appen — ikke til dem, der læser commits.
 Nyeste øverst. Vises i appen via »Nyheder« i bunden.
 
+## 0.77.0 — 1. januar 2027
+
+- **Kun de ændrede sider i mappen skal skiftes.** Appen husker, hvad der er skrevet ud, og varerne bliver på deres side.
+  Næste gang siger den, hvilke sider der skal skiftes, og skriver kun dem ud. Hele mappen kan stadig vælges.
+- **Er en vare i mappen ikke grøn mere, siger appen det af sig selv:** hvilken side der skal tages ud, og hvorfor.
+- **Butik på varerne.** Vælg på »Scan«, hvilken butik du står i, så får alt, du scanner de næste tre timer, den butik. Under
+  »Indstillinger« kan du vælge, hvor I handler mest. Står kædens eget navn på pakken, finder appen selv butikken.
+  Ret den på varen, hvis den er forkert. Butikken står også i mappen, så den kan bruges til at handle efter.
+- Hver slags har sin egen side i mappen, og reglen om at smide den gamle mappe ud er væk.
+
 ## 0.76.0 — 1. januar 2027
 
 - **En mappe på papir til den, der ikke har appen.** Under »Indstillinger« kan du lave en liste med billeder af alt det,

@@ -60,6 +60,7 @@ SCENER = {
     "halvt_svar_foer_billedet_er_laest": "et halvt svar udfylder alt, og billedet bliver aldrig læst",
     "halvt_svar_og_billedet": "et halvt »fri« skjuler det, billedet nævner",
     "halvt_svar_skrevet": "en liste skrevet med hånden er væk, når appen har været lukket",
+    "butik_paa_varen": "en vare, der åbnes derhjemme, får den butik, hun stod i sidst",
     "mappe_paa_papir": "mappen har noget med, barnet ikke må få, eller en vare bliver væk mellem to ark",
     "en_linje_mangler": "en linje, appen ikke kunne læse, er væk uden et ord, og der foreslås »fri«",
     "slet_foer_og_efter": "ét tryk sletter hele listen, eller det slettede kan ikke hentes igen",

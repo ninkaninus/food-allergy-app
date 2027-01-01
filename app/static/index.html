@@ -165,6 +165,8 @@ input[type=radio],input[type=checkbox]{width:auto;margin:0 6px 0 0}
 .decl .body{font-family:"JetBrains Mono",monospace;font-size:13.5px;line-height:1.85;
   word-break:break-word}
 mark{background:none;padding:0 1px}
+#butikLinje{display:flex;gap:10px;align-items:center;margin:0 0 10px;font-size:14px}#butikLinje label{flex:none}#butikLinje select{flex:1;min-width:0;padding:9px;font-size:14px}#butikLinje.til{font-weight:700}
+#butikVare{padding:0 var(--pad) 10px}
 mark.hul{background:var(--caution);color:var(--paper);font-weight:700;padding:1px 5px;border-radius:3px;white-space:nowrap}
 #tekstVaerktoej{padding:8px 0 0}#tekstVaerktoej .btn{padding:11px 8px;font-size:14px;flex:1 1 40%}
 mark.contains{color:var(--unsafe);font-weight:700;text-decoration:underline;
@@ -368,7 +370,7 @@ nav.tabs button[aria-current="true"]{color:var(--ink);box-shadow:inset 0 3px 0 v
 #mappe{position:fixed;inset:0;z-index:40;overflow:auto;background:var(--paper)}
 #mappeBar{padding:16px var(--pad);background:var(--surface);border-bottom:2px solid var(--ink)}
 #mappeBar h2{margin:0}#mappeBar h2:focus{outline:none}
-#mappeBar summary{padding:8px 0}
+#mappeBar summary{padding:8px 0}#mappeValgBoks{margin-top:12px}#mappeValgBoks label{display:block;margin-bottom:6px}#mappeValgBoks select{width:100%;padding:10px;font-size:15px}#mappeNyt{margin:10px 0;padding-left:20px}#mappeNyt li{margin-bottom:6px}#mappeNyt .ud{color:var(--unsafe)}
 #mappeSider{width:794px;margin:0 auto}
 .ark{width:210mm;height:296mm;padding:11mm 11mm 9mm 22mm;margin:14px 0;background:#fff;color:#000;display:flex;flex-direction:column;overflow:hidden;
   font-size:11pt;line-height:1.3;box-sizing:border-box}
@@ -421,6 +423,7 @@ footer a{color:var(--muted)}
   <p class="hint" id="opdateret" role="status" style="padding:8px var(--pad);margin:0" hidden></p>
   <!-- Over alle fanerne: »Find vare« viser også farver. -->
   <p class="warn" id="afventer" role="alert" hidden></p>
+  <p class="warn" id="mappeAdvarsel" role="status" hidden></p>
 
   <!-- ==================== SCAN ==================== -->
   <section id="view-scan">
@@ -436,6 +439,8 @@ footer a{color:var(--muted)}
       <button class="btn ghost" id="go">Slå op</button>
     </div>
     <p class="hint" id="scanHint"></p>
+    <!-- Det, der scannes, mens den er valgt, får butikken. Kun for dem, der er logget ind. -->
+    <div id="butikLinje" hidden><label for="butikNu">Står du i en butik?</label><select id="butikNu"></select></div>
     <p class="warn" id="udenNet" role="status" hidden></p>
     <p class="warn" id="tlfMangler" role="status" hidden>Du kan scanne og tage billeder, men ikke svare, før <b>telefonens login</b> er slået til.
       <button class="link" type="button" id="tlfManglerGo" style="padding:10px 0">Slå det til</button></p>
@@ -479,6 +484,8 @@ footer a{color:var(--muted)}
       </div>
       <ul id="personFarver" aria-label="Svar til hver" hidden></ul>
       <div class="prod" id="prod"></div>
+      <div id="butikVare" hidden><p class="hint" style="margin:0"><span id="butikTekst"></span> <button class="link" type="button" id="butikRet" aria-expanded="false" aria-controls="butikChips" style="padding:10px 4px">Ret</button></p>
+        <ul class="chips" id="butikChips" aria-label="Hvor kan varen købes?" hidden></ul></div>
       <!-- Kun på en rød vare, og over knapperne: i butikken er det næste skridt, se hentIStedet(). -->
       <div class="sec" id="iStedet" hidden></div>
       <!-- Skal jeg tilføje den, eller har vi den? Se malHosJer(). -->
@@ -823,12 +830,17 @@ footer a{color:var(--muted)}
         <button class="link" type="button" id="personSlet" style="padding:14px 0" hidden>Slet</button>
       </div>
     </section>
+    <section class="sec" id="butikBoks" hidden>
+      <h3>Hvor handler du mest?</h3>
+      <p class="hint" style="margin:0 0 10px">Scanner du en vare, appen ikke ved, hvor kan købes, får den butikken her. Står du et andet sted, så vælg det på »Scan«. Butikken kommer også på mappen til udskrift.</p>
+      <select id="butikFast" aria-label="Hvor handler du mest?"></select>
+      <p class="hint" id="butikSagt" role="status" hidden></p>
+    </section>
     <!-- Til dagplejeren uden telefon. Se malMappeBoks(). -->
     <section class="sec" id="mappeBoks" hidden>
       <h3>Mappe til den, der ikke har appen</h3>
-      <p class="hint" style="margin:0 0 10px">En liste på papir med billeder af alt det, barnet må få. Kun grønne varer er med.</p>
+      <p class="hint" style="margin:0 0 10px">En liste på papir med billeder af alt det, barnet må få. Kun grønne varer er med. Appen husker, hvad du har skrevet ud, så du kun skal skifte de sider, der er ændret.</p>
       <div id="mappeHvemBoks" hidden><label for="mappeHvem">Hvem er mappen til?</label><select id="mappeHvem" style="margin-bottom:12px"></select></div>
-      <label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;font-size:14px;line-height:1.4"><input type="checkbox" id="mappeHver" style="width:22px;height:22px;flex:none;margin:0"><span>Begynd på en ny side for hver slags. Så kan én side skiftes ud, men der går mere papir til</span></label>
       <p class="err" id="mappeErr" role="alert" hidden></p>
       <div class="acts" style="padding:0"><button class="btn" type="button" id="mappeGo">Lav mappen</button></div>
     </section>
@@ -1085,7 +1097,10 @@ footer a{color:var(--muted)}
     <h2 id="mappeH" tabindex="-1">Mappen er klar</h2>
     <p class="hint" id="mappeTekst" role="status"></p>
     <div id="mappeUd" class="hint"></div>
+    <div id="mappeValgBoks" hidden><label for="mappeValg">Hvad vil du skrive ud?</label><select id="mappeValg"><option value="skift">Kun de sider, der er ændret</option><option value="hele">Hele mappen forfra</option></select></div>
     <div class="acts" style="padding:12px 0 0"><button class="btn ghost" type="button" id="mappeLuk">Luk</button><button class="btn" type="button" id="mappePrint">Udskriv, eller gem som PDF</button></div>
+    <div class="warn" id="mappeSvar" style="margin-top:14px" hidden><span id="mappeSvarTekst" role="status"></span>
+      <div class="acts" style="padding:10px 0 0"><button class="btn ghost" type="button" id="mappeNej">Nej, ikke endnu</button><button class="btn" type="button" id="mappeJa">Ja</button></div></div>
   </div>
   <div id="mappeSider"></div>
 </section>
@@ -1441,7 +1456,7 @@ function visView(navn){
   skjulLup();
   if(navn !== 'scan') $('#koeVidere').hidden = true;
   if(navn === 'filter') soeg();   // frisk søgning, hver gang fanen åbnes
-  if(navn === 'koe'){ $('#nyeSagt').hidden = true; koeKommer = hentKoe(); hentNye(); }
+  if(navn === 'koe'){ $('#nyeSagt').hidden = true; koeKommer = hentKoe(); hentNye(); hentMappeAdvarsel(); }
   window.scrollTo(0,0);
 }
 
@@ -1775,6 +1790,8 @@ function render(d){
       : `<p class="meta">${esc(p.brand || '—')}${p.quantity ? ' · '+esc(p.quantity) : ''}</p>
        <p class="meta ean">${esc(d.ean)}</p></div>`}`;
 
+  $('#butikChips').hidden = true; $('#butikRet').textContent = 'Ret'; $('#butikRet').setAttribute('aria-expanded', 'false');
+  malButikVare();
   visFotos(d);
   malNaesteTrin();
   sletSpoerger = false;
@@ -2077,9 +2094,9 @@ async function sletVare(ean, navn){
   $('#scanHint').textContent = `${navn || 'Varen'} er slettet.`;
 }
 
-$('#go').onclick = () => lookup();
+$('#go').onclick = () => scannet();
 $('#proevIgen').onclick = () => lookup();
-$('#ean').addEventListener('keydown', e => { if(e.key === 'Enter') lookup(); });
+$('#ean').addEventListener('keydown', e => { if(e.key === 'Enter') scannet(); });
 
 /* ---------- stregkodescanning ----------
    BarcodeDetector findes i Chrome på Android. Safari og iOS har den ikke,
@@ -2230,7 +2247,7 @@ async function startCam(silent){
         stopCam();
         navigator.vibrate?.(60);
         $('#scanHint').textContent = '';
-        return lookup(code);
+        return scannet(code);
       }
     }catch{ /* enkelte frames fejler, det er normalt */ }
     if(gen === camGen) setTimeout(() => requestAnimationFrame(tick), native ? 0 : 120);
@@ -2307,7 +2324,7 @@ let skjultSiden = 0;
    hun trykker, når hun kommer tilbage, og hvert femte minut. Er der en ny version (eller en, der er
    rullet tilbage), hentes siden forfra, men KUN når intet kan gå tabt: se optagetAf(). Hun lander,
    hvor hun var. */
-const SIDE_VERSION = '0.76.0';          // skal være den i app/version.py; tests/test_version.py holder øje
+const SIDE_VERSION = '0.77.0';          // skal være den i app/version.py; tests/test_version.py holder øje
 const IGEN = 'allergiscan.igen', PROEVET = 'allergiscan.opdateret-til';
 let nyVersion = null, versionKl = 0, svarKl = 0, sidsteTryk = 0, fotoKl = 0, opdaterUr = null;
 const lagret = {hent(n){ try { return JSON.parse(sessionStorage.getItem(n)); } catch { return null; } },
@@ -4374,7 +4391,7 @@ async function gemDom(){
     return;
   }
   sletKladde(ean);
-  hentKopi(true);
+  hentKopi(true); hentMappeAdvarsel();
   if(LAST?.ean !== ean) return;      // en ny vare er scannet imens; dens panel røres ikke
   $('#confirmPanel').hidden = true;
   if(fraKoe !== ean){ lookup(ean); return; }
@@ -5207,10 +5224,68 @@ function malPersoner(){
   $('#personListe').querySelectorAll('button[data-ret]').forEach(b => b.onclick = () => aabnPerson(Number(b.dataset.ret)));
   $('#personNy').hidden = !KAN_BEKRAEFTE || personRet !== null;
 }
+/* ---------- hvor kan varen købes? (0.77.0) ----------
+   Kun til at handle efter, også fra mappen på papir. Siger aldrig noget om, hvorvidt den er sikker. */
+let BUTIK = null, butikHentet = null;
+const butikValg = (valgt, ingen) => `<option value="">${ingen}</option>` + BUTIK.butikker.map(b => `<option${b === valgt ? ' selected' : ''}>${esc(b)}</option>`).join('');
+function malButik(){
+  // Den midlertidige slutter af sig selv, også mens appen står åben.
+  if(BUTIK?.nu && Date.parse(BUTIK.nu_til) <= Date.now()) BUTIK = {...BUTIK, nu: null, nu_til: null};
+  const til = !!USER && !UDEN_NET && !!BUTIK;
+  $('#butikLinje').hidden = $('#butikBoks').hidden = !til;
+  if(!til) return;
+  $('#butikNu').innerHTML = butikValg(BUTIK.nu, 'Nej'); $('#butikNu').value = BUTIK.nu || '';
+  $('#butikFast').innerHTML = butikValg(BUTIK.fast, 'Ingen fast butik'); $('#butikFast').value = BUTIK.fast || '';
+  $('#butikLinje').classList.toggle('til', !!BUTIK.nu);
+}
+async function hentButik(){
+  const jeg = USER;
+  if(!jeg || UDEN_NET){ BUTIK = butikHentet = null; malButik(); return; }
+  if(butikHentet !== jeg.email){ const s = await famKald('/api/butik'); if(USER !== jeg) return; if(s.ok && Array.isArray(s.d?.butikker)){ BUTIK = s.d; butikHentet = jeg.email; } }
+  malButik();
+}
+async function vaelgButik(krop, sig){
+  const s = await famKald('/api/butik', 'PUT', krop);
+  if(s.ok) BUTIK = s.d;
+  sig(s.ok ? '' : s.fejl);
+  malButik();
+  return s.ok;
+}
+$('#butikNu').onchange = async () => { const b = $('#butikNu').value;
+  if(await vaelgButik({nu: b || null}, t => { $('#scanHint').textContent = t; }) && b) $('#scanHint').textContent = `Alt, du scanner de næste tre timer, kan købes i ${b}.`; };
+$('#butikFast').onchange = () => vaelgButik({fast: $('#butikFast').value || null}, t => { $('#butikSagt').hidden = false; $('#butikSagt').textContent = t || 'Gemt.'; });
+function malButikVare(){
+  const b = LAST?.product?.butikker;
+  $('#butikVare').hidden = !USER || !BUTIK || !LAST?.found || !Array.isArray(b);
+  if($('#butikVare').hidden) return;
+  $('#butikTekst').innerHTML = b.length ? `Kan købes i: <b>${b.map(esc).join(', ')}</b>` : 'Butikken kendes ikke';
+  $('#butikChips').innerHTML = BUTIK.butikker.map(x => `<li><button class="chip" type="button" data-butik="${esc(x)}" aria-pressed="${b.includes(x)}">${esc(x)}</button></li>`).join('');
+  $('#butikChips').querySelectorAll('button[data-butik]').forEach(k => k.onclick = async () => {
+    const ean = LAST.ean, x = k.dataset.butik; k.disabled = true;
+    const s = await famKald(`/api/products/${ean}/butik`, 'POST', {butik: x, med: !b.includes(x)});
+    if(LAST?.ean !== ean) return;
+    if(!s.ok){ k.disabled = false; $('#butikTekst').textContent = s.fejl; return; }
+    LAST.product.butikker = s.d.butikker; malButikVare();
+    [...$('#butikChips').querySelectorAll('button[data-butik]')].find(y => y.dataset.butik === x)?.focus?.();
+  });
+}
+$('#butikRet').onclick = () => { const til = $('#butikChips').hidden; $('#butikChips').hidden = !til; $('#butikRet').setAttribute('aria-expanded', String(til)); $('#butikRet').textContent = til ? 'Luk' : 'Ret'; };
+// Kun en vare, hun har i hånden, får butikken. Ikke en, hun åbner fra en liste derhjemme.
+async function scannet(kode){
+  await lookup(kode);
+  const ean = LAST?.ean;
+  malButik();
+  if(!USER || UDEN_NET || !BUTIK || !(BUTIK.nu || BUTIK.fast) || !LAST?.found || LAST.udenNet || !Array.isArray(LAST.product?.butikker)) return;
+  if(BUTIK.nu ? LAST.product.butikker.includes(BUTIK.nu) : LAST.product.butikker.length) return;
+  const s = await famKald(`/api/products/${ean}/scannet`, 'POST', {});
+  if(s.ok && LAST?.ean === ean && LAST.product){ LAST.product.butikker = s.d.butikker; malButikVare(); }
+}
+
 /* ---------- en mappe på papir (0.76.0) ----------
    Til dagplejeren uden telefon. Serveren bestemmer, hvad der er med (GET /api/mappe); her deles det
    kun op på ark. Et ark bygges færdigt med faste mål, for browserne deler lange lister forskelligt. */
 function malMappeBoks(){
+  hentButik(); hentMappeAdvarsel();
   $('#mappeBoks').hidden = !USER || UDEN_NET || !PERSONER.length;
   if($('#mappeBoks').hidden) return skjulMappe();        // logget ud: navnet og allergierne må ikke blive stående
   const valgt = $('#mappeHvem').value;
@@ -5218,46 +5293,37 @@ function malMappeBoks(){
   $('#mappeHvem').innerHTML = PERSONER.map(p => `<option value="${p.id}">${esc(personNavn(p))}</option>`).join('');
   $('#mappeHvem').value = PERSONER.some(p => String(p.id) === valgt) ? valgt : String(PERSONER[0].id);
 }
-const ARK_HOEJDE = 248, H_OVERSKRIFT = 9, H_KORT = 55, H_NAVN = 8;       // mm, de samme som i CSS'en
-/* [{gruppe, dele: [...]}] pr. ark. En overskrift står aldrig alene nederst på et ark. */
-function mappeArk(varer, hver){
-  const grupper = new Map(), loese = varer.filter(v => v.loes);
-  for(const v of varer.filter(v => !v.loes)) grupper.set(v.gruppe, [...(grupper.get(v.gruppe) || []), v]);
-  const ark = [[]]; let plads = ARK_HOEJDE;
-  const nyt = () => { if(ark.at(-1).length) ark.push([]); plads = ARK_HOEJDE; };
-  for(const [gruppe, vs] of grupper){
-    if(hver) nyt();
-    for(let i = 0; i < vs.length; i += 3){
-      const foerste = !ark.at(-1).some(d => d.gruppe === gruppe), koster = H_KORT + (foerste ? H_OVERSKRIFT : 0);
-      if(koster > plads) nyt();
-      let d = ark.at(-1).find(x => x.gruppe === gruppe);
-      if(!d){ d = {gruppe, mere: i > 0, varer: []}; ark.at(-1).push(d); plads -= H_OVERSKRIFT; }
-      d.varer.push(...vs.slice(i, i + 3)); plads -= H_KORT;
-    }
-  }
-  const pr = 2 * Math.floor((ARK_HOEJDE - H_OVERSKRIFT - 5) / H_NAVN);
-  for(let i = 0; i < loese.length; i += pr){ nyt(); ark.at(-1).push({gruppe: 'Frisk frugt og grønt', mere: i > 0, navne: loese.slice(i, i + pr)}); }
-  return ark.filter(a => a.length);
-}
-function mappeHtml(d, hvem, hver){
-  const ark = mappeArk(d.varer, hver), dato = danskDato(d.dato, true), alt = ark.length + 1, hvor = new Map();
-  ark.forEach((a, i) => a.forEach(x => { const h = hvor.get(x.gruppe) || {side: i + 2, antal: 0}; h.antal += (x.varer || x.navne).length; hvor.set(x.gruppe, h); }));
-  const bund = n => `<footer><span>Lavet ${dato}. Læs altid ingredienserne på pakken.</span><span>Side ${n} af ${alt}</span></footer>`;
-  return `<article class="ark forside"><header><span>Madliste</span><span>${dato}</span></header>
+/* Hvert ark hører til én slags og har sit eget nummer i den, så det kan skiftes ud alene (0.77.0). Serveren
+   husker, hvad der er skrevet ud, og lader varerne blive på deres ark, se app/mappe.py. */
+const arkNavn = a => `${a.fane}, side ${a.nr}`;
+function mappeHtml(d, hvem, ark, forside){
+  const dato = danskDato(d.dato, true), vare = new Map(d.varer.map(v => [v.ean, v])), faner = [...new Set(d.ark.filter(a => !a.tomt).map(a => a.fane))];
+  const bund = t => `<footer><span>Lavet ${dato}. Læs altid ingredienserne på pakken.</span><span>${t}</span></footer>`;
+  return (!forside ? '' : `<article class="ark forside"><header><span>Madliste</span><span>${dato}</span></header>
       <h3>Det må ${esc(hvem)} få</h3>
       <p style="margin:0;font-size:13pt">Tåler ikke: <b>${d.allergener.map(esc).join(', ')}</b></p>${!d.spor_ok?.length ? '' :
         `<p style="margin:2mm 0 0;font-size:13pt">Står der »kan indeholde spor af …« på en vare i mappen, er det i orden for: <b>${d.spor_ok.map(esc).join(', ')}</b>.</p>`}
       <ol><li><b>Står varen ikke i mappen, så giv den ikke.</b> Spørg familien først.</li>
         <li><b>Se på både navn og billede.</b> En anden smag eller et andet mærke er en anden vare.</li>
-        <li><b>Læs altid ingredienserne på pakken.</b> Opskriften kan være ændret, siden listen blev lavet. Pakken gælder over mappen.</li>
-        <li><b>Smid den gamle mappe ud, når du får en ny.</b></li></ol>
+        <li><b>Læs altid ingredienserne på pakken.</b> Opskriften kan være ændret, siden listen blev lavet. Pakken gælder over mappen.</li></ol>
       <div class="ring">Er du i tvivl, så ring til: ……………………………………………………<br>Telefon: ………………………………………………………………………………</div>
-      <table>${[...hvor].map(([g, h]) => `<tr><td>${esc(g)}</td><td>${h.antal === 1 ? '1 vare' : h.antal + ' varer'} · side ${h.side}</td></tr>`).join('')}</table>
-      ${bund(1)}</article>`
-    + ark.map((a, i) => `<article class="ark"><header><span>Det må ${esc(hvem)} få</span><span>${dato}</span></header>${a.map(x => `<h3>${esc(x.gruppe)}${x.mere ? ' (fortsat)' : ''}</h3>${x.navne
-      ? `<p style="margin:0;height:5mm;font-size:9.5pt">Det gælder den rene frugt eller grøntsag, ikke noget, der er lavet af den.</p><ul class="navne">${x.navne.map(v => `<li>${esc(v.navn)}</li>`).join('')}</ul>`
-      : `<div class="kort">${x.varer.map(v => `<div><img src="${esc(v.mini_url)}" alt=""><b${v.navn.length > 38 ? ' class="langt"' : ''}>${esc(v.navn)}</b><small>${v.maerke ? esc(v.maerke) + '<br>' : ''}${esc(v.ean)}</small></div>`).join('')}</div>`}`).join('')}${bund(i + 2)}</article>`).join('');
+      <table>${faner.map(f => `<tr><td>${esc(f)}</td></tr>`).join('')}</table>
+      ${bund('Forside')}</article>`)
+    + ark.map(a => { const vs = a.eans.map(e => vare.get(e)).filter(Boolean); return `<article class="ark"><header><span>Det må ${esc(hvem)} få</span><span>${dato}</span></header><h3>${esc(a.fane)}</h3>${vs[0]?.loes
+      ? `<p style="margin:0;height:5mm;font-size:9.5pt">Det gælder den rene frugt eller grøntsag, ikke noget, der er lavet af den.</p><ul class="navne">${vs.map(v => `<li>${esc(v.navn)}</li>`).join('')}</ul>`
+      : `<div class="kort">${vs.map(v => `<div><img src="${esc(v.mini_url)}" alt=""><b${v.navn.length > 38 ? ' class="langt"' : ''}>${esc(v.navn)}</b><small>${v.maerke ? esc(v.maerke) + '<br>' : ''}${
+        v.butikker?.length ? `<strong>${v.butikker.map(esc).join(', ')}</strong><br>` : ''}${esc(v.ean)}</small></div>`).join('')}</div>`}${bund(esc(arkNavn(a)))}</article>`; }).join('');
 }
+// Hvad skal der ske med mappen, der er skrevet ud? Det, der skal UD, står først og med rødt: dér sidder en vare, barnet ikke må få mere.
+function mappeAendringer(d){
+  const l = [], n = v => v.map(x => `»${esc(x)}«`).join(', ');
+  for(const a of d.ark.filter(x => x.vaek.length)) l.push(`<li class="ud"><b>${esc(arkNavn(a))}: tag siden ud med det samme.</b> ${n(a.vaek)} må ikke være med mere.${a.tomt ? ' Der kommer ikke en ny side.' : ''}</li>`);
+  for(const a of d.ark.filter(x => !x.vaek.length && (x.ny || x.nye.length))) l.push(`<li><b>${esc(arkNavn(a))}:</b> ${a.ny ? 'ny side' : n(a.nye) + (a.nye.length === 1 ? ' er kommet til' : ' er kommet til')}</li>`);
+  if(d.forside.rettet) l.push('<li><b>Forsiden</b> er ændret. Husk telefonnummeret på den nye.</li>');
+  for(const a of d.ark.filter(x => x.rettet)) l.push(`<li><b>${esc(arkNavn(a))}:</b> et navn eller et billede er ændret, eller en vare står på en anden side</li>`);
+  return l;
+}
+const skalSkiftes = a => !a.tomt && (a.ny || a.vaek.length > 0 || a.nye.length > 0 || a.rettet);
 // På en telefon er et ark bredere end skærmen. Det vises mindre; papiret er det samme.
 const maalMappe = () => { $('#mappeSider').style.zoom = Math.min(1, (innerWidth - 16) / 794); };
 const mappeListe = (v, tekst) => !v.length ? '' : `<details><summary>${v.length === 1 ? '1 grøn vare' : v.length + ' grønne varer'} ${tekst}</summary>${v.map(x => esc(x.navn === 'Uden navn' ? `Uden navn (${x.ean})` : x.navn)).join('<br>')}</details>`;
@@ -5287,7 +5353,36 @@ function skjulMappe(){
   document.body.classList.remove('mappe'); ARKMAAL.remove?.();
   $('#mappeGo').focus?.();
 }
-let mappeNr = 0;
+let mappeNr = 0, mappeData = null;
+async function malMappe(){
+  const {d, hvem, p} = mappeData, mit = ++mappeNr, hele = $('#mappeValg').value !== 'skift';
+  const ark = d.ark.filter(a => hele ? !a.tomt : skalSkiftes(a)), forside = hele || d.forside.ny || d.forside.rettet;
+  mappeData.vist = {hele, ark, forside};
+  $('#mappeSvar').hidden = true;
+  $('#mappeSider').innerHTML = mappeHtml(d, hvem, ark, forside);
+  maalMappe();
+  const forLange = pasNavne(), billeder = [...$('#mappeSider').querySelectorAll('img')], sider = ark.length + (forside ? 1 : 0);
+  // Uden et billede kan varen ikke kendes. Der udskrives først, når de er der alle sammen.
+  $('#mappePrint').disabled = true; $('#mappePrint').hidden = !sider; $('#mappeTekst').textContent = 'Henter billederne …';
+  const ok = await Promise.all(billeder.map(b => b.decode().then(() => true, () => false)));
+  if(mit !== mappeNr || $('#mappe').hidden) return;
+  const galt = ok.filter(x => !x).length, antal = n => n === 1 ? '1 side' : n + ' sider', tomme = d.ark.some(a => a.tomt);
+  $('#mappePrint').disabled = galt > 0;
+  $('#mappeTekst').textContent = galt ? `${galt === 1 ? 'Et billede' : galt + ' billeder'} kunne ikke hentes. Luk mappen, og prøv igen.`
+    : (forLange ? `${forLange === 1 ? 'Et navn er' : forLange + ' navne er'} for langt til papiret og er klippet af. Gør det kortere først. ` : '')
+      + (!sider ? (tomme ? 'Der skal ikke skrives noget ud. Tag kun siden ud.' : 'Mappen er, som da den sidst blev skrevet ud. Intet skal skiftes.')
+        : `${antal(sider)} skal skrives ud.${forside ? ' Skriv selv jeres telefonnummer på forsiden.' : ''}`);
+  if(!sider && tomme && !hele) spoergSkrevet();
+}
+function spoergSkrevet(){
+  const {d, vist} = mappeData, gamle = d.ark.some(a => a.vaek.length || a.tomt) || !d.forside.ny;
+  // Et ja får appen til at glemme de gamle sider. Så skal der også spørges til dem.
+  $('#mappeSvarTekst').textContent = !(vist.ark.length || vist.forside) ? 'Har du taget siden ud af mappen?'
+    : !gamle ? 'Kom siderne ud, og lægger du dem i mappen? Så husker appen dem og siger kun til om det, der ændrer sig.'
+    : vist.hele ? 'Kom siderne ud, og er ALLE de gamle sider smidt ud, også hvis der er flere mapper? Appen holder kun øje med de nye.'
+    : 'Kom siderne ud, og er de gamle udgaver af dem taget ud af mappen? Appen holder kun øje med de nye.';
+  $('#mappeSvar').hidden = false;
+}
 $('#mappeGo').onclick = async () => {
   const jeg = USER, mit = ++mappeNr, p = PERSONER.find(x => String(x.id) === $('#mappeHvem').value) || PERSONER[0], fejl = t => { $('#mappeErr').hidden = !t; $('#mappeErr').textContent = t || ''; };
   fejl('');
@@ -5297,26 +5392,45 @@ $('#mappeGo').onclick = async () => {
   if(USER !== jeg || mit !== mappeNr) return;
   if(!s.ok) return fejl(s.fejl);
   const d = s.d, mangler = mappeListe(d.mangler, 'mangler navn eller et billede af forsiden'), tvivl = mappeListe(d.tvivl, 'er der tvivl om. Se dem igennem');
-  if(!d.varer.length) return fejl(d.tvivl.length ? 'Der er tvivl om de grønne varer, eller de mangler navn eller billede, så mappen ville være tom. Se dem igennem på »Mangler svar«.' : d.mangler.length ? 'Ingen af de grønne varer har både navn og et billede af forsiden, så mappen ville være tom.' : 'Der er ingen grønne varer endnu, så mappen ville være tom.');
+  if(!d.varer.length && d.forside.ny) return fejl(d.tvivl.length ? 'Der er tvivl om de grønne varer, eller de mangler navn eller billede, så mappen ville være tom. Se dem igennem på »Mangler svar«.' : d.mangler.length ? 'Ingen af de grønne varer har både navn og et billede af forsiden, så mappen ville være tom.' : 'Der er ingen grønne varer endnu, så mappen ville være tom.');
   // Hjælper hun to familier, skal familien også stå der: to børn kan have det samme forbogstav eller slet intet navn.
   const hvem = (d.navn || (p.id > 0 ? 'personen uden navn' : 'barnet')) + (p.familie && flereFamilier() ? ` (${p.familie})` : '');
-  $('#mappeSider').innerHTML = mappeHtml(d, hvem, $('#mappeHver').checked);
-  const sider = $('#mappeSider').querySelectorAll('.ark').length, billeder = [...$('#mappeSider').querySelectorAll('img')];
-  $('#mappeUd').innerHTML = (mangler || tvivl) && `<b>Ikke med i mappen:</b>${mangler}${tvivl}`;
+  mappeData = {d, hvem, p};
+  const foerste = d.forside.ny, aendret = foerste ? [] : mappeAendringer(d);
+  $('#mappeValgBoks').hidden = foerste; $('#mappeValg').value = foerste ? 'hele' : 'skift';
+  $('#mappeUd').innerHTML = (aendret.length ? `<ul id="mappeNyt">${aendret.join('')}</ul>` : '') + ((mangler || tvivl) && `<b>Ikke med i mappen:</b>${mangler}${tvivl}`);
   history.pushState({view: AKTUEL_VIEW, mappe: true}, '');
   document.body.classList.add('mappe'); document.head?.append?.(ARKMAAL);
-  $('#mappe').hidden = false; $('#mappe').scrollTop = 0; maalMappe(); const forLange = pasNavne(); $('#mappeH').focus?.();
-  // Uden et billede kan varen ikke kendes. Der udskrives først, når de er der alle sammen.
-  $('#mappePrint').disabled = true; $('#mappeTekst').textContent = 'Henter billederne …';
-  const ok = await Promise.all(billeder.map(b => b.decode().then(() => true, () => false)));
-  if(mit !== mappeNr || $('#mappe').hidden) return;
-  const galt = ok.filter(x => !x).length;
-  $('#mappePrint').disabled = galt > 0;
-  $('#mappeTekst').textContent = galt ? `${galt === 1 ? 'Et billede' : galt + ' billeder'} kunne ikke hentes. Luk mappen, og prøv igen.`
-    : (forLange ? `${forLange === 1 ? 'Et navn er' : forLange + ' navne er'} for langt til papiret og er klippet af. Gør det kortere først. ` : '') + `${d.varer.length === 1 ? '1 vare' : d.varer.length + ' varer'} på ${sider} sider. Skriv selv jeres telefonnummer på forsiden. Lav en ny mappe, når I har fået nye varer, eller når noget er ændret.`;
+  $('#mappe').hidden = false; $('#mappe').scrollTop = 0; $('#mappeH').focus?.();
+  await malMappe();
 };
-$('#mappePrint').onclick = () => print();
+$('#mappeValg').onchange = () => malMappe();
+// Også hvis hun aldrig svarer på, om siderne kom i mappen: bliver en af varerne rød, skal det siges.
+const skrevetArk = a => ({fane: a.fane, nr: a.nr, eans: a.eans, aftryk: a.aftryk});
+$('#mappePrint').onclick = () => {
+  famKald('/api/mappe/skrevet', 'POST', {person: mappeData.p.id, maaske: true, ark: mappeData.vist.ark.map(skrevetArk)}).then(hentMappeAdvarsel);
+  print(); spoergSkrevet();
+};
+$('#mappeNej').onclick = () => { $('#mappeSvar').hidden = true; };
+$('#mappeJa').onclick = async () => {
+  const {d, p, vist} = mappeData, tomme = d.ark.filter(a => a.tomt);
+  $('#mappeJa').disabled = true;
+  const s = await famKald('/api/mappe/skrevet', 'POST', {person: p.id, hele: vist.hele, ark: [...vist.ark, ...(vist.hele ? [] : tomme)].map(skrevetArk).concat(vist.forside ? [{fane: '', nr: 0, eans: [], aftryk: d.forside.aftryk}] : [])});
+  $('#mappeJa').disabled = false;
+  if(!s.ok){ $('#mappeSvarTekst').textContent = s.fejl; return; }
+  if(!$('#mappe').hidden) history.back();
+  hentMappeAdvarsel();
+};
 $('#mappeLuk').onclick = () => history.back();
+// Er en vare, der sidder på papir hos en anden, ikke grøn mere? Det skal siges, uden at nogen spørger.
+async function hentMappeAdvarsel(){
+  const jeg = USER, boks = $('#mappeAdvarsel');
+  if(!jeg || UDEN_NET || !KAN_BEKRAEFTE){ boks.hidden = true; return; }
+  const s = await famKald('/api/mappe/ud');
+  if(USER !== jeg || !s.ok) return;
+  boks.hidden = !s.d.length;
+  boks.innerHTML = s.d.map(x => `<b>Mappen på papir${s.d.length > 1 || PERSONER.length > 1 ? ` (${esc(x.navn || 'barnet')})` : ''}: tag ${x.ark.length === 1 ? 'en side' : x.ark.length + ' sider'} ud.</b> ${x.ark.map(a => `${esc(arkNavn(a))}: ${a.vaek.map(v => `»${esc(v)}«`).join(', ')}`).join('. ')} må ikke være med mere. Skriv nye sider ud under »Indstillinger«.`).join('<br>');
+}
 addEventListener('resize', () => { if(!$('#mappe').hidden) maalMappe(); });
 
 const malPrefH = () => { $('#prefH').textContent = PERSONER.length > 1 ? `Hvad tåler ${personNavn(PERSONER[0]).replace(/^(Jeres|Familiens) barn$/, x => x.toLowerCase())} ikke?` : SPOERGSMAALET; };

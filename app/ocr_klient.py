@@ -207,6 +207,24 @@ def _husket_tekst(fil: Path, skrevet: int) -> tuple[str | None, bool]:
         return None, False
 
 
+@lru_cache(maxsize=5000)
+def _husket_raa(fil: Path, skrevet: int) -> str:
+    try:
+        svar = json.loads(fil.read_text(encoding="utf-8"))["svar"]
+        return f"{svar.get('text') or ''}\n{svar.get('mere') or ''}"
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ""
+
+
+def raa_tekst(foto: Path) -> str:
+    """Alt, der er læst på et billede, også før en ny læser. Til det, der ikke er en dom: butikkens navn. Bestiller intet."""
+    fil = laest_fil(foto)
+    try:
+        return _husket_raa(fil, fil.stat().st_mtime_ns)
+    except OSError:
+        return ""
+
+
 def gemt_tekst(foto: Path) -> str | None:
     """
     Kun ingredienslisten fra et gemt billede, husket: en liste spørger om hvert billede for hvert allergen, og

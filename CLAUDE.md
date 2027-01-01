@@ -136,6 +136,8 @@ app/
   besked.py       besked på telefonen (Web Push): kun et antal, kun til familien
   navneforslag.py ord fra forsidefotoet, der kan trykkes til et navn (gemmer intet)
   grupper.py      hvilken hylde varen står på, ud af navnet — aldrig en dom
+  mappe.py        hvilken vare på hvilket ark i mappen på papir; aldrig en dom
+  butikker.py     hvor varen kan købes, aldrig en dom
   soegeord.py     »smør« finder margarine — kun navne, aldrig en dom
   models.py       SQLAlchemy
   db.py           SQLite eller Postgres

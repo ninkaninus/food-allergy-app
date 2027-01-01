@@ -2,11 +2,11 @@
 import datetime as dt
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 
 import app.main as m
 from app.db import SessionLocal, default_household
-from app.models import Product, ProductPhoto
+from app.models import MappeArk, Product, ProductButik, ProductPhoto, User
 
 from test_gentjek import EAN, NY, som  # noqa: F401
 from test_personer import AE, M, _ny, _vaelg, hus  # noqa: F401
@@ -95,6 +95,105 @@ def test_hvert_barn_paa_sin_egen_families_svar(begge, forsider):  # noqa: F811
     assert _mappe(c, -begge["nabo_hh"])[0]["varer"] == {NY} and _mappe(c, 0)[0]["varer"] == {EAN}
 
 
+def _skriv(c, d, person=0, **mere):
+    ark = [{k: a[k] for k in ("fane", "nr", "eans", "aftryk")} for a in d["ark"]]
+    r = c.post("/api/mappe/skrevet", json={"person": person, "ark": [*ark, {"fane": "", "nr": 0, "eans": [], "aftryk": d["forside"]["aftryk"]}], **mere})
+    assert r.status_code == 200, r.text
+
+
+def _andet(d):
+    return [(a["fane"], a["nr"]) for a in d["ark"] if a["ny"] or a["vaek"] or a["nye"] or a["rettet"]]
+
+
+@pytest.fixture
+def ren():
+    def ryd():
+        with SessionLocal() as db:
+            db.execute(delete(MappeArk))
+            db.execute(delete(ProductButik))
+            db.execute(update(User).values(butik=None, butik_nu=None, butik_nu_til=None))
+            db.commit()
+    ryd()
+    yield
+    ryd()
+
+
+def test_kun_det_ark_der_er_aendret_skal_skiftes(hus, forsider, ren):  # noqa: F811
+    c = hus["mor"]
+    _svar(c, **{M: "free"})
+    d = _mappe(c)[1]
+    assert d["forside"]["ny"] and all(a["ny"] for a in d["ark"])
+    _skriv(c, d, hele=True)
+    d = _mappe(c)[1]
+    assert not _andet(d) and not d["forside"]["ny"] and not d["forside"]["rettet"], "intet er ændret"
+    _svar(c, NY, **{M: "free"})
+    d = _mappe(c)[1]
+    assert len(_andet(d)) == 1 and [n for a in d["ark"] for n in a["nye"]] == [f"Kiks {NY[-2:]}"]
+
+
+def test_en_vare_der_ikke_er_groen_mere_skal_ud_af_mappen(hus, forsider, ren):  # noqa: F811
+    c = hus["mor"]
+    _svar(c, **{M: "free"})
+    _skriv(c, _mappe(c)[1], hele=True)
+    assert c.get("/api/mappe/ud").json() == []
+    _svar(c, **{M: "contains"})
+    (ud,) = c.get("/api/mappe/ud").json()
+    assert [a["vaek"] for a in ud["ark"]] == [[f"Kiks {EAN[-2:]}"]]
+    d = _mappe(c)[1]
+    _skriv(c, d)
+    assert c.get("/api/mappe/ud").json() == [], "taget ud"
+    assert hus["dagplejer"].get("/api/mappe/ud").status_code == 403 and hus["anonym"].get("/api/mappe/ud").status_code == 401
+
+
+def test_hver_familie_og_hvert_barn_har_sin_egen_mappe(begge, forsider, ren):  # noqa: F811
+    _svar(begge["mor"], **{M: "free"})
+    _svar(begge["nabo"], **{AE: "free"})
+    c, nabo = begge["dagplejer"], -begge["nabo_hh"]
+    _skriv(c, _mappe(c, 0)[1], 0, hele=True)
+    assert not _andet(_mappe(begge["mor"], 0)[1]), "den samme mappe, set fra familien selv"
+    assert _mappe(c, nabo)[1]["forside"]["ny"] and _mappe(begge["nabo"], 0)[1]["forside"]["ny"]
+    assert begge["mor"].post("/api/mappe/skrevet", json={"person": nabo, "ark": []}).status_code == 404
+
+
+def test_hukommelsen_kan_ikke_saette_noget_paa_papiret(hus, forsider, ren):  # noqa: F811
+    c = hus["mor"]
+    _svar(c, NY, **{M: "contains"})
+    assert c.post("/api/mappe/skrevet", json={"ark": [{"fane": "Kiks og kager", "nr": 1, "eans": [NY, "1" * 13], "aftryk": "x"}]}).status_code == 200
+    k, d = _mappe(c)
+    assert NY not in k["varer"] and all(NY not in a["eans"] for a in d["ark"])
+
+
+def _v(n, gruppe="Brød", **mere):
+    return {"ean": str(n), "navn": f"Vare {n:03}", "maerke": None, "mini_url": f"/{n}", "gruppe": gruppe, "loes": False, "butikker": [], **mere}
+
+
+def _husk(ark):
+    ud = {}
+    for a in ark:
+        if not a["tomt"]:
+            ud.setdefault(a["fane"], {})[a["nr"]] = {"eans": a["eans"], "navne": [f"n{e}" for e in a["eans"]], "aftryk": a["aftryk"], "at": "t"}
+    return ud
+
+
+def test_varerne_bliver_paa_deres_ark():
+    """Tilfældige ændringer: hver vare står præcis ét sted, og et ark, intet er sket med, skal ikke skiftes."""
+    import random
+
+    from app import mappe as mp
+    r = random.Random(7)
+    varer, skrevet = [_v(n) for n in range(30)], {}
+    for nr in range(200):
+        ark = mp.ark(varer, skrevet, ["Brød", "Pålæg", mp.LOESE])
+        assert sorted(e for a in ark for e in a["eans"]) == sorted(v["ean"] for v in varer)
+        assert all(len(a["eans"]) <= mp.PR_ARK for a in ark if a["fane"] != mp.LOESE) and len({(a["fane"], a["nr"]) for a in ark}) == len(ark)
+        skrevet = _husk(ark)
+        assert not any(a["ny"] or a["vaek"] or a["nye"] or a["rettet"] or a["tomt"] for a in mp.ark(varer, skrevet, []))
+        varer = [v for v in varer if r.random() > .05] + [_v(1000 * (nr + 1) + i, r.choice(["Brød", "Pålæg"]), loes=r.random() < .2) for i in range(r.randrange(4))]
+    en = mp.ark([_v(n) for n in range(30)], {}, [])
+    nyt = mp.ark([_v(n) for n in range(30) if n != 3] + [_v(99)], _husk(en), [])
+    assert [(a["nr"], a["vaek"], a["nye"]) for a in nyt if a["vaek"] or a["nye"]] == [(1, ["n3"], ["Vare 099"])], "den nye tager den gamles plads"
+
+
 def test_hvem_maa(hus):  # noqa: F811
     assert hus["anonym"].get("/api/mappe").status_code == 401
     skjult = _ny(hus["mor"], "C", {AE: "strict"}, delt=False)
@@ -133,3 +232,36 @@ def test_det_siges_hvilke_spor_der_er_i_orden(hus, forsider):  # noqa: F811
     b = _ny(c, "B", {AE: "spor_ok", M: "strict"})
     d = _mappe(c, b)[1]
     assert len(d["allergener"]) == 2 and d["spor_ok"] == [m.RULES.allergens[AE]["meta"]["name_da"]]
+
+
+def test_skrevet_ud_men_aldrig_svaret_paa_om_siden_kom_i_mappen(hus, forsider, ren):  # noqa: F811
+    """Ellers sagde appen intet om en vare, der sidder på papir hos en anden, fordi ingen trykkede »Ja«."""
+    c = hus["mor"]
+    _svar(c, **{M: "free"})
+    _skriv(c, _mappe(c)[1], maaske=True)
+    d = _mappe(c)[1]
+    assert d["forside"]["ny"] and c.get("/api/mappe/ud").json() == [], "mappen er stadig ikke lavet"
+    _svar(c, **{M: "contains"})
+    assert [a["vaek"] for a in c.get("/api/mappe/ud").json()[0]["ark"]] == [[f"Kiks {EAN[-2:]}"]]
+
+
+def test_en_hjaelper_kan_ikke_slette_foraeldrenes_advarsel(hus, forsider, ren):  # noqa: F811
+    c, h = hus["mor"], hus["dagplejer"]
+    _svar(c, **{M: "free"})
+    _skriv(c, _mappe(c)[1], hele=True)
+    _svar(c, **{M: "contains"})
+    foer = c.get("/api/mappe/ud").json()
+    assert foer and h.post("/api/mappe/skrevet", json={"person": 0, "hele": True, "ark": []}).status_code == 200
+    assert c.get("/api/mappe/ud").json() == foer
+
+
+def test_en_vare_der_skifter_slags_er_stadig_groen():
+    v = {"ean": "1", "navn": "A", "maerke": None, "mini_url": "x", "loes": False, "gruppe": "Brød"}
+    foer = {"Kiks": {1: {"eans": ["1"], "navne": ["A"], "aftryk": "a", "at": "t"}}}
+    a = {x["fane"]: x for x in m.mappen.ark([v], foer, ["Brød", "Kiks"])}
+    assert a["Kiks"]["vaek"] == [] and a["Kiks"]["rettet"] and a["Kiks"]["tomt"] and a["Brød"]["ny"]
+
+
+def test_maerkelige_sider_afvises(hus):  # noqa: F811
+    for a in ({"fane": "x", "nr": 1, "aftryk": ""}, {"fane": "Brød", "nr": 1, "aftryk": "<b>"}, {"fane": "Brød", "nr": -1, "aftryk": ""}):
+        assert hus["mor"].post("/api/mappe/skrevet", json={"person": 0, "ark": [a]}).status_code in (400, 422)

@@ -27,7 +27,8 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import besked, telefonlogin
+from . import besked, butikker, telefonlogin
+from . import mappe as mappen
 from . import ingredients as ix
 from . import off
 from .auth import (
@@ -71,6 +72,8 @@ from .models import (
     Invitation,
     Medlem,
     GYLDIGE_ROLLER,
+    MappeArk,
+    ProductButik,
     ProductIngredient,
     ProductPhoto,
     User,
@@ -1459,6 +1462,7 @@ def ret_person(id_: int, body: PersonIn, user: User = Depends(require_curator), 
 def slet_person(id_: int, user: User = Depends(require_curator), db: Session = Depends(get_session, scope="function")):
     """Listen slettes. Svarene på varerne er fælles og bliver."""
     db.delete(_find_person(db, id_, user))
+    db.execute(delete(MappeArk).where(MappeArk.household_id == user.household_id, MappeArk.person_id == id_))
     db.commit()
     return {"ok": True}
 
@@ -1720,6 +1724,8 @@ async def _slaa_op(ean: str, allergens: str | None, refresh: bool,
             "ingredients_parsed": normalize(vist),
             "ingredients_lang": product.ingredients_lang,
             "aftryk": _aftryk(product),
+            # Hvor I handler, er ikke for alle, selv om varen er det.
+            "butikker": _butikker(db, [ean])[ean] if bruger is not None and not _er_loes(ean) else None,
         },
         "allergens": rows,
         "personer": personer,
@@ -3514,7 +3520,7 @@ def _slet_husstand(db: Session, hh: Household) -> None:
     db.flush()
     profiler = select(Profile.id).where(Profile.household_id == hh.id)
     db.execute(delete(ProfileAllergen).where(ProfileAllergen.profile_id.in_(profiler)))
-    for t in (Verdict, ReviewItem, Gentjek, Svarlog, Varsel, Person, Medlem, Invitation, Profile):
+    for t in (Verdict, ReviewItem, Gentjek, Svarlog, Varsel, Person, Medlem, Invitation, MappeArk, Profile):
         db.execute(delete(t).where(t.household_id == hh.id))
     db.execute(delete(Household).where(Household.id == hh.id))
 
@@ -3789,6 +3795,129 @@ def kopi(
     }
 
 
+def _butikker(db: Session, eans: list[str]) -> dict[str, list[str]]:
+    """{stregkode: butikker}: det, mennesker har sagt, og kædens eget navn på pakken. Det, et menneske har taget af, bliver af."""
+    from .ocr_klient import raa_tekst
+
+    sagt: dict[str, dict[str, bool]] = {}
+    for r in db.scalars(select(ProductButik).where(ProductButik.product_ean.in_(eans))):
+        sagt.setdefault(r.product_ean, {})[r.butik] = r.vaek
+    mappe_, laest = _billedmappe(), {}
+    for ean, fil in db.execute(select(ProductPhoto.product_ean, ProductPhoto.fil).where(ProductPhoto.product_ean.in_(eans))):
+        laest.setdefault(ean, []).append(raa_tekst(mappe_ / fil))
+    maerker = dict(db.execute(select(Product.ean, Product.brand).where(Product.ean.in_(eans))).all())
+    return {e: butikker.i_orden({b for b, vaek in sagt.get(e, {}).items() if not vaek}
+                                | {b for b in butikker.paa_pakken(maerker.get(e), laest.get(e, [])) if not sagt.get(e, {}).get(b)}) for e in eans}
+
+
+def _laes_forsider(db: Session, eans: list[str]) -> None:
+    """Forsiden af en vare med et navn er aldrig læst, men dér står kædens logo. Bestilles, til næste gang; der ventes ikke."""
+    from .ocr_klient import forsidetekst
+
+    for fil in db.scalars(select(ProductPhoto.fil).where(ProductPhoto.product_ean.in_(eans), ProductPhoto.slags == "front")):
+        if (sti := _billedmappe() / fil).exists():
+            forsidetekst(sti)
+
+
+def _saet_butik(db: Session, ean: str, butik: str, med: bool) -> None:
+    r = db.scalar(select(ProductButik).where(ProductButik.product_ean == ean, ProductButik.butik == butik).with_for_update())
+    if r is None:
+        db.add(ProductButik(product_ean=ean, butik=butik, vaek=not med))
+    else:
+        r.vaek, r.at = not med, now().replace(tzinfo=None)
+
+
+def _butik_svar(user: User) -> dict:
+    b, staar = butikker.gaelder(user.butik_nu, user.butik_nu_til, user.butik, now().replace(tzinfo=None))
+    return {"butikker": list(butikker.BUTIKKER), "fast": user.butik, "nu": b if staar else None,
+            "nu_til": user.butik_nu_til.isoformat(timespec="seconds") + "Z" if staar else None}
+
+
+class ButikValg(BaseModel):
+    fast: str | None = Field(default=None, max_length=40)
+    nu: str | None = Field(default=None, max_length=40)
+
+
+@app.get("/api/butik")
+def min_butik(user: User = Depends(require_user)):
+    return _butik_svar(user)
+
+
+@app.put("/api/butik")
+def vaelg_butik(body: ButikValg, user: User = Depends(require_user), db: Session = Depends(get_session, scope="function")):
+    """Kun det felt, der er sendt, ændres. null er »ingen«."""
+    for felt in body.model_fields_set:
+        if (v := getattr(body, felt)) is not None and v not in butikker.BUTIKKER:
+            raise HTTPException(400, "Den butik kender appen ikke.")
+    u = db.get(User, user.id)
+    if "fast" in body.model_fields_set:
+        u.butik = body.fast
+    if "nu" in body.model_fields_set:
+        u.butik_nu, u.butik_nu_til = body.nu, now().replace(tzinfo=None) + dt.timedelta(hours=butikker.NU_TIMER) if body.nu else None
+    db.commit()
+    return _butik_svar(u)
+
+
+class ButikIn(BaseModel):
+    butik: str = Field(max_length=40)
+    med: bool = True
+
+
+def _vare_til_butik(db: Session, ean: str) -> str:
+    ean = "".join(ch for ch in ean if ch.isdigit())
+    if _er_loes(ean) or db.get(Product, ean) is None:
+        raise HTTPException(404, "varen findes ikke")
+    return ean
+
+
+@app.post("/api/products/{ean}/butik")
+def saet_butik(ean: str, body: ButikIn, _: User = Depends(require_user), db: Session = Depends(get_session, scope="function")):
+    ean = _vare_til_butik(db, ean)
+    if body.butik not in butikker.BUTIKKER:
+        raise HTTPException(400, "Den butik kender appen ikke.")
+    _saet_butik(db, ean, body.butik, body.med)
+    try:
+        db.commit()
+    except IntegrityError:      # to trykkede på én gang; den andens række er der nu
+        db.rollback()
+        _saet_butik(db, ean, body.butik, body.med)
+        db.commit()
+    return {"butikker": _butikker(db, [ean])[ean]}
+
+
+@app.post("/api/products/{ean}/scannet")
+def scannet(ean: str, user: User = Depends(require_user), db: Session = Depends(get_session, scope="function")):
+    return _i_haanden(db, user, _vare_til_butik(db, ean))
+
+
+def _i_haanden(db: Session, user: User, ean: str) -> dict:
+    """
+    Hun har lige scannet pakken, ikke bare åbnet varen fra en liste. Står hun i en butik, er varen dér. Den faste
+    butik er kun et gæt: den sættes, når ingen butik er kendt. Har nogen taget butikken af, bliver den af. Gemmer selv.
+    """
+    kendt = _butikker(db, [ean])[ean]
+    butik, staar = butikker.gaelder(user.butik_nu, user.butik_nu_til, user.butik, now().replace(tzinfo=None))
+    sat = None
+    if butik and butik not in kendt and (staar or not kendt):
+        r = db.scalar(select(ProductButik).where(ProductButik.product_ean == ean, ProductButik.butik == butik))
+        if r is None:
+            db.add(ProductButik(product_ean=ean, butik=butik, vaek=False))
+            try:
+                db.commit()
+                sat = butik
+            except IntegrityError:
+                db.rollback()
+    return {"butikker": _butikker(db, [ean])[ean] if sat else kendt, "sat": sat}
+
+
+def _mappe_ark(db: Session, p: dict) -> tuple[dict[str, dict[int, dict]], dict | None]:
+    """Det, der sidder i personens mappe nu: {fane: {nr: indhold}} og forsiden."""
+    ud: dict[str, dict[int, dict]] = {}
+    for r in db.scalars(select(MappeArk).where(MappeArk.household_id == p["hh"], MappeArk.person_id == max(p["id"], 0))):
+        ud.setdefault(r.fane, {})[r.nr] = {**r.indhold, "at": r.at.isoformat(timespec="seconds") + "Z"}
+    return ud, (ud.pop("", {}) or {}).get(0)
+
+
 @app.get("/api/mappe")
 def mappe(
     response: Response,
@@ -3802,6 +3931,8 @@ def mappe(
     Papir kan ikke rettes bagefter. Derfor er kun det med, der er grønt og uden den mindste tvivl:
     har nogen bedt om et gentjek, er nogen uenig, eller er opskriften ændret, er varen ikke med. Uden
     navn eller billede af forsiden kan ingen kende den på hylden, så den siges i stedet til forælderen.
+
+    `ark` siger, hvad der står på hvert ark, og om det skal skiftes, se app/mappe.py (0.77.0).
     """
     response.headers["Cache-Control"] = "no-store"
     p = next((x for x in _personer(db, user) if x["id"] == person), None)
@@ -3825,10 +3956,83 @@ def mappe(
             mangler.append(kort)
         else:
             varer.append(kort)
-    return {"navn": p["navn"], "allergener": [RULES.allergens[s]["meta"]["name_da"] for s in p["slugs"]],
-            # Ellers læser hun »kan indeholde spor af mælk« på en vare, mappen siger er i orden, og ved ikke, hvad der gælder.
-            "spor_ok": [RULES.allergens[s]["meta"]["name_da"] for s in p["slugs"] if p["spor"].get(s) == "spor_ok"],
-            "dato": now().replace(tzinfo=None).isoformat(timespec="seconds") + "Z", "varer": varer, "tvivl": tvivl, "mangler": mangler}
+    hvor = _butikker(db, [v["ean"] for v in varer])
+    for v in varer:
+        v["butikker"] = hvor[v["ean"]]
+    _laes_forsider(db, [v["ean"] for v in varer if not v["butikker"] and not v["loes"]])
+    allergener = [RULES.allergens[s]["meta"]["name_da"] for s in p["slugs"]]
+    # Ellers læser hun »kan indeholde spor af mælk« på en vare, mappen siger er i orden, og ved ikke, hvad der gælder.
+    spor_ok = [RULES.allergens[s]["meta"]["name_da"] for s in p["slugs"] if p["spor"].get(s) == "spor_ok"]
+    skrevet, forside = _mappe_ark(db, p)
+    ark = mappen.ark(varer, skrevet, [*GRUPPER, ANDET, mappen.LOESE])
+    aftryk = hashlib.sha256(json.dumps([p["navn"], p["familie"], allergener, spor_ok, list(dict.fromkeys(a["fane"] for a in ark if not a["tomt"]))],
+                                       ensure_ascii=False).encode()).hexdigest()[:16]
+    return {"navn": p["navn"], "allergener": allergener, "spor_ok": spor_ok,
+            "dato": now().replace(tzinfo=None).isoformat(timespec="seconds") + "Z", "varer": varer, "tvivl": tvivl, "mangler": mangler, "ark": ark,
+            "forside": {"aftryk": aftryk, "ny": forside is None, "rettet": bool(forside and forside.get("aftryk") != aftryk)}}
+
+
+@app.get("/api/mappe/ud")
+def mappe_ud(response: Response, user: User = Depends(require_curator), db: Session = Depends(get_session, scope="function")):
+    """Sider i en mappe på papir med en vare, der ikke er grøn mere. Hurtig, når der ingen mappe er."""
+    response.headers["Cache-Control"] = "no-store"
+    ud = []
+    for p in _personer(db, user):
+        if p["slugs"] and p["hh"] == user.household_id and _mappe_ark(db, p)[0]:
+            ark = [{"fane": a["fane"], "nr": a["nr"], "vaek": a["vaek"]} for a in mappe(response, p["id"], user, db)["ark"] if a["vaek"]]
+            if ark:
+                ud.append({"navn": p["navn"], "ark": ark})
+    return ud
+
+
+class ArkIn(BaseModel):
+    fane: str = Field(max_length=60)
+    nr: int = Field(ge=0, le=10_000)
+    eans: list[str] = Field(default_factory=list, max_length=mappen.PR_ARK_LOESE)
+    aftryk: str = Field(pattern=r"^[0-9a-z]{0,16}$")
+
+
+class SkrevetIn(BaseModel):
+    person: int = 0
+    ark: list[ArkIn] = Field(max_length=500)
+    # Hele mappen er skrevet ud: så er der ikke andre ark i den.
+    hele: bool = False
+    # Der er trykket »Udskriv«, og mere ved vi ikke. Lægges til det, der stod, og fjerner aldrig noget.
+    maaske: bool = False
+
+
+@app.post("/api/mappe/skrevet")
+def mappe_skrevet(body: SkrevetIn, user: User = Depends(require_user), db: Session = Depends(get_session, scope="function")):
+    """De her ark sidder i mappen nu. Kun til at sige, hvad der skal skiftes næste gang."""
+    p = next((x for x in _personer(db, user) if x["id"] == body.person), None)
+    if p is None:
+        raise HTTPException(404, "Personen findes ikke.")
+    db.execute(select(Household.id).where(Household.id == p["hh"]).with_for_update()).all()      # ét ad gangen pr. familie
+    navne = {x.ean: _visningsnavn(x) or "Uden navn" for x in db.scalars(select(Product).where(Product.ean.in_({e for a in body.ark for e in a.eans if e.isascii() and e.isdigit()})))}
+    denne = (MappeArk.household_id == p["hh"], MappeArk.person_id == max(p["id"], 0))
+    if any(a.fane not in {"", *GRUPPER, ANDET, mappen.LOESE} for a in body.ark):
+        raise HTTPException(400, "Den side kender appen ikke.")
+    findes = {(x.fane, x.nr): x.indhold for x in db.scalars(select(MappeArk).where(*denne))}
+    # En hjælper kan lave sin egen mappe, men må ikke kunne slette forældrenes advarsler om den, de har lavet.
+    laeg_til = body.maaske or user.role == "contributor"
+    if body.hele and not laeg_til:
+        db.execute(delete(MappeArk).where(*denne))
+    for a in {(a.fane, a.nr): a for a in body.ark}.values():
+        foer = findes.get((a.fane, a.nr), {})
+        eans = [e for e in dict.fromkeys(a.eans) if e in navne]
+        nyt = {"eans": eans, "navne": [navne[e] for e in eans], "aftryk": a.aftryk}
+        if body.maaske:
+            if not eans:
+                continue
+            nyt = {"eans": foer.get("eans", []), "navne": foer.get("navne", []), "aftryk": foer.get("aftryk", "")}
+        if laeg_til and a.fane:
+            gamle = {**(foer.get("maaske") or {}), **dict(zip(foer.get("eans", []), foer.get("navne", []))), **({e: navne[e] for e in eans} if body.maaske else {})}
+            nyt["maaske"] = {e: n for e, n in gamle.items() if e not in nyt["eans"]}
+        db.execute(delete(MappeArk).where(*denne, MappeArk.fane == a.fane, MappeArk.nr == a.nr))
+        if eans or not a.fane or nyt.get("maaske"):          # et tomt ark er taget ud
+            db.add(MappeArk(household_id=p["hh"], person_id=max(p["id"], 0), fane=a.fane, nr=a.nr, indhold=nyt))
+    db.commit()
+    return {"ok": True}
 
 
 @app.get("/api/products")
@@ -4140,9 +4344,11 @@ def gem_foto(
     # ikke blive stående uopnåelige for altid — næste forsøg får et helt
     # nyt, tilfældigt filnavn (se _foto_filnavne()), så det gamle par ville
     # aldrig blive fundet eller ryddet op igen.
+    ny_vare = False
     for sidste in (False, True):
         try:
             if db.get(Product, ean) is None:
+                ny_vare = True
                 # Ukendt stregkode er netop dér, et billede er mest værd — så
                 # opret varen, som bekræftelsen også gør. `product_ean` er en
                 # RIGTIG fremmednøgle (app/models.py) — uden rækken her ville
@@ -4204,10 +4410,14 @@ def gem_foto(
         # så klar, når familien åbner »Mangler svar«. Forsiden kun for navnets
         # skyld (navneforslag.py).
         forlaes(mappe / fil, prio=0 if slags == "deklaration" else 1)
+    foto_id = f.id
+    # En ny vare findes først nu, så scannet() kunne ikke give den butikken. Ventede billedet længe, står hun der ikke mere.
+    if ny_vare and alder < 3600:
+        _i_haanden(db, user, ean)
     return {
         "ok": True,
         "slags": slags,
-        "foto_id": f.id,
+        "foto_id": foto_id,
         "fotos": _foto_svar(db, ean, user),
     }
 
@@ -4351,7 +4561,7 @@ def slet_vare(
         delete(ProductPhoto).where(ProductPhoto.product_ean == ean)
         .returning(ProductPhoto.fil)
     ).all()
-    for model in (Verdict, ReviewItem, ProductIngredient, Gentjek, Svarlog):
+    for model in (Verdict, ReviewItem, ProductIngredient, Gentjek, Svarlog, ProductButik):
         db.execute(delete(model).where(model.product_ean == ean))
     db.delete(p)
     db.commit()

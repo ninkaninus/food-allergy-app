@@ -280,6 +280,40 @@ class User(Base):
     # Driver hun appen for ALLE familier (0.66.0)? NULL er en konto fra før: så gælder det, der
     # gjaldt, nemlig at en administrator i den første familie gør. Se _er_ejer().
     ejer: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Hvor hun plejer at handle, og hvor hun står lige nu (0.77.0). Det, hun SCANNER, får butikken. Se app/butikker.py.
+    butik: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    butik_nu: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    butik_nu_til: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ProductButik(Base):
+    """
+    Hvor varen kan købes (0.77.0). Fælles som navnet: det er noget om varen, ikke om familien. `vaek`: et
+    menneske har taget den af, og så må appen ikke selv sætte den på igen, selv om der står REMA på pakken.
+    """
+    __tablename__ = "product_butik"
+    __table_args__ = (UniqueConstraint("product_ean", "butik"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_ean: Mapped[str] = mapped_column(String(20), index=True)
+    butik: Mapped[str] = mapped_column(String(40))
+    vaek: Mapped[bool] = mapped_column(Boolean, default=False)
+    at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)
+
+
+class MappeArk(Base):
+    """
+    Det, der sidder i mappen på papir nu (0.77.0), ark for ark, så kun de ændrede skal skiftes. `fane` tom
+    er forsiden. `person_id` 0 er familiens barn. Kun til at sammenligne med: det afgør aldrig, hvad der er grønt.
+    """
+    __tablename__ = "mappe_ark"
+    __table_args__ = (UniqueConstraint("household_id", "person_id", "fane", "nr"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    household_id: Mapped[int] = mapped_column(ForeignKey("household.id", ondelete="CASCADE"), index=True)
+    person_id: Mapped[int] = mapped_column(Integer, default=0)
+    fane: Mapped[str] = mapped_column(String(60), default="")
+    nr: Mapped[int] = mapped_column(Integer, default=0)
+    indhold: Mapped[dict] = mapped_column(JSON, default=dict)       # {"eans": [...], "navne": [...], "aftryk": "..."}
+    at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)
 
 
 class SessionToken(Base):
