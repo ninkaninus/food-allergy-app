@@ -1,0 +1,54 @@
+name: Kendte sikkerhedshuller
+
+# Er der fundet et hul i noget, appen er bygget af? Ved hver ændring og hver mandag, for
+# hullerne bliver fundet, også når ingen ændrer noget. Fejler den, sender GitHub en mail.
+#
+# Den stopper IKKE en udgivelse: findes der et hul uden en rettelse, skal en anden vigtig
+# rettelse stadig kunne komme ud.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  byggeklodser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pip-audit
+      # CVE-2026-137940: Pillows ImageMath, som appen ikke bruger. Ingen rettelse endnu
+      # (30. december 2026). Fjern undtagelsen, når der er kommet en.
+      - run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
+      - if: always()
+        run: pip-audit -r ocr_service/requirements.txt --ignore-vuln CVE-2026-137940
+
+  # Det, der KØRER på serveren. Listerne ovenfor siger kun, hvad en ny udgave ville få:
+  # byggeklodsernes egne byggeklodser er låst den dag, imaget blev bygget.
+  i-drift:
+    if: github.event_name != 'push'      # ved et push er imaget ikke bygget endnu
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [food-allergy-app, food-allergy-app-ocr]
+    steps:
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: >
+          docker run --rm --entrypoint python "ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:sha-${{ github.sha }}"
+          -c "from importlib.metadata import distributions as d; print(*sorted({f'{x.name}=={x.version}' for x in d()}), sep='\n')"
+          > klodser.txt
+      - run: pip install pip-audit
+      - run: pip-audit --no-deps --disable-pip -r klodser.txt --ignore-vuln CVE-2026-137940

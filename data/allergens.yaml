@@ -1,0 +1,1756 @@
+# Allergen-regler for AllergiScan
+#
+# LÆSEREKKEFØLGE I MATCHEREN (vigtigt):
+#   1. "exclude" maskeres ud af teksten FØRST (erstattes med ░-blokke)
+#   2. derefter køres "contains" og "maybe" på den maskerede tekst
+#
+# Hvorfor: dansk sammensætter ord. "kakaosmør" indeholder "smør",
+# "kokosmælk" indeholder "mælk", "ægte vanilje" indeholder "æg",
+# "mælkebøtte" indeholder "mælke". Uden maskering får du falske røde.
+#
+# Matcheren kræver desuden ordgrænse FØR mønsteret: (?<![a-zæøå])
+# Det gør at "mælk" rammer "mælkepulver" (præfiks) men ikke "kokosmælk" (suffiks).
+# Sammensætninger hvor allergenet står bagest skal derfor stå eksplicit
+# i "contains" — fx "kærnemælk", "skummetmælk", "sødmælk".
+
+allergens:
+
+  - slug: maelkeprotein
+    name_da: Mælkeprotein
+    name_en: Milk protein
+    off_tag: "en:milk"        # EU-14 → allergens_tags er brugbar når den findes
+    eu14: true
+    note: >
+      Laktosefri er IKKE mælkeproteinfri. Laktosefri mælk indeholder fuld
+      mængde kasein og valle. Reglerne nedenfor maskerer "laktosefri" væk,
+      så et efterfølgende "mælk" stadig fanges.
+    contains:
+      # basis
+      - mælk
+      - komælk
+      - sødmælk
+      - letmælk
+      - minimælk
+      - skummetmælk
+      - kærnemælk
+      - tykmælk
+      - kondenseret mælk
+      - koncentreret mælk
+      - mælkepulver
+      - mælketørstof
+      - mælkefedt
+      - mælkeprotein
+      - modermælkserstatning
+      - mysepulver
+      - mysost
+      # Danske ostenavne uden "-ost" bagest. Lookbehind'en kræver
+      # ordgrænse FØR mønsteret, så "feta" og "brie" skal stå eksplicit —
+      # de fanges ikke af noget andet mønster. Fundet ved gennemgang
+      # 2026-08-21: kun de italienske stod på listen.
+      - feta
+      - halloumi
+      - hytteost
+      - kakaomælk
+      - chokolademælk
+      - sødvallepulver
+      - frugtyoghurt
+      - friskost
+      - smelteost
+      - pizzaost
+      - rygeost
+      - salatost
+      - gedeost
+      - fåreost
+      - brie
+      - camembert
+      - gouda
+      - havarti
+      - danbo
+      - emmental
+      - gorgonzola
+      - pecorino
+      - grana padano
+      - gedemælk
+      - fåremælk
+      - råmælk
+      - surmælk
+      # protein-fraktioner (de farlige, som folk overser)
+      - kasein
+      - kaseinat
+      - caseinat
+      - casein
+      - natriumkaseinat
+      - calciumkaseinat
+      - laktalbumin
+      - laktoglobulin
+      - lactoglobulin
+      - valle
+      - vallepulver
+      - valleprotein
+      - vallepermeat
+      - vallepulverkoncentrat
+      # forarbejdet mejeri
+      - fløde
+      - piskefløde
+      - flødepulver
+      - madlavningsfløde
+      - creme fraiche
+      - crème fraîche
+      - smør
+      - smørfedt
+      - ghee
+      - ost
+      - oste
+      - skæreost
+      - flødeost
+      - smøreost
+      - parmesan
+      - mozzarella
+      - mascarpone
+      - ricotta
+      - cheddar
+      - yoghurt
+      - ymer
+      - skyr
+      - kefir
+      - a38
+      - kvark
+      # engelsk (mange etiketter er flersprogede)
+      - milk
+      - whey
+      - butter
+      - buttermilk
+      - cream
+      - cheese
+      - curd
+      - milk solids
+      - milk powder
+      - skimmed milk
+      - lactalbumin
+      - cremefraiche
+      - cremefraîche
+      - crème fraiche
+      - creme fraîche
+      - kaffefløde
+      - kaffemælk
+      - tørmælk
+      - kondensmælk
+      - drikkeyoghurt
+      - koldskål
+      - skummetpulver
+      - hvidost
+      - skimmelost
+      - blåskimmelost
+      - vesterhavsost
+      - danablu
+      - burrata
+      - raclette
+      - gruyere
+      - gruyère
+      - manchego
+      - maasdam
+      - tilsiter
+      - roquefort
+      - provolone
+      - taleggio
+      - parmigiano
+      - kalciumkaseinat
+      - kaliumkaseinat
+      - natriumcaseinat
+      - dulce de leche
+    # Svensk, norsk og tysk står ved siden af det danske på mange pakker, og
+    # når den danske linje er læst skævt, er naboen tit læst rigtigt. Læses
+    # præcist, gættes aldrig (se matcher.py). Sammensætninger med ordet
+    # bagest skal stå her, som i contains.
+    andre_sprog:
+      - esrom
+      - edamer
+      - labneh
+      - paneer
+      - mjölk
+      - skummjölk
+      - helmjölk
+      - kärnmjölk
+      - grädde
+      - vassle
+      - smör
+      - melk
+      - skummetmelk
+      - helmelk
+      - kjernemelk
+      - tørrmelk
+      - fløte
+      - myse
+      - rømme
+      - milch
+      - vollmilch
+      - magermilch
+      - molke
+      - süßmolke
+      - süssmolke
+      - sahne
+      - käse
+      - joghurt
+      - quark
+      - yogurt
+      - filmjölk
+      - mellanmjölk
+      - lättmjölk
+      - torrmjölk
+      - vispgrädde
+      - matlagningsgrädde
+      - gräddfil
+      - hårdost
+      - kvarg
+      - keso
+      - lettmelk
+      - kremfløte
+      - matfløte
+      - brunost
+      - kesam
+      - schlagsahne
+      - sauerrahm
+      - schmand
+      - frischkäse
+      - schmelzkäse
+      - hartkäse
+      - schnittkäse
+      - weichkäse
+      - speisequark
+      - magerquark
+    maybe:
+      - mælkesyrekultur       # kan være vegansk, men står ofte i mejeri
+      - starterkultur
+      - naturligt aroma
+      - smøraroma
+      - butter flavour
+      - laktose
+      - lactose
+      - laktos
+    # Gul som maybe, men NAVNGIVET: et bekræftet »fri« viger, når en ny liste
+    # nævner det, og det siges, hvis det står uden for ingredienslisten.
+    # Familiens beslutning 30. december 2026: gul, så et menneske ser efter.
+    # Kulturen står også i plantebaserede varer, der selv skriver »fri for
+    # mælk«. I en rigtig yoghurt står mælken der også, og så er den rød. Står
+    # der »ikke« i samme led (»ikke-vegansk yoghurtkultur«), er den også rød.
+    se_efter:
+      - yoghurtkultur
+      - yoghurt-kultur
+      - yogurtkultur
+      - yoghurtcultur         # hollandsk, står på de samme pakker
+      - joghurtkultur
+      - yoghurt culture
+      - yogurt culture
+    exclude:
+      # negationer — maskeres, så resten af sætningen stadig kan matche
+      - uten melk
+      - utan mjölk
+      - ohne milch
+      - kokos-melk
+      - kokosmelk
+      - kakaosmör
+      - kakaosmør/-smör
+      - mælkefri
+      - laktosefri
+      # Kun når pakken selv siger det. "yoghurtkultur" alene er gul (se_efter).
+      # Kun selve kulturen: "vegansk yoghurt" alene skjulte også "ikke-vegansk
+      # yoghurt" og "100 % vegansk / Yoghurt" hen over et linjeskift.
+      - vegansk yoghurtkultur
+      - vegan yoghurt bacteria
+      - vegan yoghurt culture
+      - lactose free
+      - lactose-free
+      - dairy free
+      - dairy-free
+      - uden mælk
+      - milk free
+      - mjölkfri
+      - melkefri
+      - milchfrei
+      # plantebaserede "mælke" og "smør"
+      - kokosmælk
+      - sojamælk
+      - havremælk
+      - rismælk
+      - mandelmælk
+      - cashewmælk
+      - hampemælk
+      - nøddemælk
+      - kokosfløde
+      - kokossmør
+      - kakaosmør
+      - sheasmør
+      - jordnøddesmør
+      - mandelsmør
+      - nøddesmør
+      - peanut butter
+      - cocoa butter
+      - shea butter
+      - coconut milk
+      - soy milk
+      - oat milk
+      - almond milk
+      - rice milk
+      # helt andre ord der tilfældigvis starter med mælk/ost/valle
+      - mælkebøtte           # mælkebøtterod
+      - mælkesyre            # E270, normalt vegansk
+      - mælkesyrebakterier
+      - lactic acid
+      - mjölksyra             # mælkesyre på svensk, norsk og tysk
+      - melkesyre
+      - milchsäure
+      - milchreis             # grødris på tysk; stod på en pose grødris
+      - ostindisk
+      - vallensbæk
+      # Varenavne, der ikke siger noget om indholdet. Begge stod på rigtige
+      # pakker med vegetabilsk margarine. Er der smør i, står »smør« i listen.
+      - butterdej
+      - butterdeig
+      - butternut             # græskar; stod i to slags babymos
+      - smørbar               # »smørbart plantefedtstof«
+      - smörgås
+      - uden laktose
+      - laktoseintoleran
+
+  - slug: aeg
+    name_da: Æg
+    name_en: Egg
+    off_tag: "en:eggs"
+    eu14: true
+    note: >
+      "ægte" er den klassiske falske positiv på dansk — "ægte vanilje",
+      "ægte lakrids". Den maskeres væk før matchning.
+    contains:
+      - æg
+      - helæg
+      - andeæg
+      - vagtelæg
+      - hønseæg
+      - skrabeæg
+      - frilandsæg
+      - æeg                   # sådan blev »æg« læst på en pakke kanelsnegle
+      - aæg
+      - æggeblomme
+      - æggehvide
+      - æggemasse
+      - æggepulver
+      - ægpulver
+      - tørret æg
+      - pasteuriseret æg
+      - pasteuriserede æg
+      - økologiske æg
+      - friske æg
+      - flydende æg
+      - ovalbumin
+      - ægalbumin
+      - konalbumin
+      - ovomucoid
+      - livetin
+      - vitellin
+      - globulin
+      - lysozym
+      - e1105                 # lysozym, udvindes af æggehvide
+      - mayonnaise
+      - remoulade
+      - marengs
+      - bearnaise
+      - hollandaise
+      - egg
+      - eggs
+      - albumen
+      - egg white
+      - egg yolk
+      - burhønseæg
+      - majonæse
+    # Tysk »Ei« alene er for kort til at stå her: det er også »ein«, »eine«
+    # og norsk »eier«. »Eiweiß« er med vilje udeladt — det er ordet for
+    # protein i enhver tysk næringstabel.
+    andre_sprog:
+      - buræg
+      - mayo
+      - ägg
+      - äggula                # de tre næste, så »aggula« uden prikker også ses
+      - äggvit
+      - äggpulver
+      - helägg
+      - helegg
+      - hühnerei
+      - vollei
+      - eigelb
+      - eiklar
+      - eipulver
+      - eier
+      - majonnäs
+      - majones
+      - trockeneiweiß
+      - trockeneiweiss
+      - meringue
+      - aioli
+    maybe:
+      - lecithin              # oftest soja, men kan være æg
+      - lecitin
+      - e322
+      - emulgator
+      - albumin               # kan også være mælke- eller plantealbumin
+    # Se maelkeprotein. Står der æg i listen, er varen stadig rød.
+    se_efter:
+      - vegansk mayonnaise
+      - vegansk mayo
+      - vegan mayonnaise
+    exclude:
+      - ægte
+      - ægteskab
+      - æggeplante            # aubergine
+      - ægløsning
+      - eggplant
+      - ægypt
+
+  - slug: gluten
+    name_da: Gluten
+    name_en: Gluten
+    off_tag: "en:gluten"
+    eu14: true
+    note: >
+      "boghvede" er glutenfri og må aldrig ramme "hvede" — lookbehind klarer
+      eksakt match, men OCR-fuzzy kigger i vinduer inde i ord, så boghvede
+      SKAL stå i exclude. Samme historie: "hvide" (bønner) er én redigering
+      fra "hvede", "smeltet" én fra "spelt", og maltodextrin/maltose er
+      glutenfrie trods "malt"-præfikset.
+    contains:
+      - gluten
+      - hvede
+      - fuldkornshvede
+      - durumhvede
+      - ølandshvede
+      - durum
+      - semulje
+      - mannagryn
+      - grahamsmel
+      - couscous
+      - bulgur
+      - seitan
+      - rug
+      - fuldkornsrug
+      - byg
+      - perlebyg
+      - malt
+      - maltekstrakt
+      - havre
+      - spelt
+      - kamut
+      - øl
+      - wheat
+      - rye
+      - barley
+      - oat
+      - oats
+      - semolina
+      - hårdhvede
+      - manitobahvede
+      - khorasan
+      - enkorn
+      - triticale
+      - sigtemel
+      - fuldkornshavre
+      - brødrasp
+      - freekeh
+    andre_sprog:
+      - dinkel
+      - panko
+      - semola
+      - vete
+      - durumvete
+      - fullkornsvete
+      - råg
+      - kornmjöl
+      - kornmalt
+      - hvete
+      - weizen
+      - hartweizen
+      - roggen
+      - gerste
+      - malz
+      - hafer
+      - grieß
+      - griess
+      - grünkern
+      - einkorn
+      - paniermehl
+      - emmer
+    exclude:
+      - glutenfri
+      - gluten-fri
+      - gluten free
+      - gluten-free
+      - boghvede            # glutenfri pseudo-kornart — også vigtig for OCR-fuzzy
+      - maltodextrin        # glutenfrit trods navnet
+      - maltodekstrin
+      - maltose
+      - maltitol
+      - maltit
+      - maltol
+      - hvide               # "hvide bønner" er ét OCR-fejltrin fra "hvede"
+      - smelt               # "smeltet smør" er ét OCR-fejltrin fra "spelt"
+      - veterin
+      - veteran
+
+  - slug: krebsdyr
+    name_da: Krebsdyr
+    name_en: Crustaceans
+    off_tag: "en:crustaceans"
+    eu14: true
+    note: >
+      "varenummer" er én OCR-redigering fra "hummer", og "grillet" én fra
+      "krill" — derfor de mærkelige exclude-poster. "skaldyr" dækker både
+      krebsdyr og bløddyr og er derfor kun maybe.
+    contains:
+      - krebsdyr
+      - reje
+      - tigerreje
+      - kæmpereje
+      - dybvandsreje
+      - krabbe
+      - hummer
+      - jomfruhummer
+      - krebs
+      - langust
+      - kongekrabbe
+      - taskekrabbe
+      - flodkrebs
+      - scampi
+      - krill
+      - shrimp
+      - prawn
+      - crab
+      - lobster
+      - crayfish
+    andre_sprog:
+      - hvidløgsreje
+      - grønlandsreje
+      - stillehavsreje
+      - snekrabbe
+      - kräftdjur
+      - kräfta
+      - kräftor
+      - räka
+      - räkor
+      - krabba
+      - havskräfta
+      - havskräftor
+      - krepsdyr
+      - kreps
+      - reke
+      - garnele
+      - flusskrebs
+      - crustacean
+      - crevette
+      - langoustine
+    maybe:
+      - skaldyr
+      - surimi              # fiskefars, men ofte med krebsdyrsmag/ekstrakt
+      - skalldyr
+      - skaldjur
+    exclude:
+      - nummer
+      - varenummer
+      - batchnummer
+      - lotnummer
+      - grill
+
+  - slug: fisk
+    name_da: Fisk
+    name_en: Fish
+    off_tag: "en:fish"
+    eu14: true
+    note: >
+      "tunge" kan være både søtunge (fisk) og oksetunge (okse) — derfor er
+      den maybe, og maskeringen af maybe før contains-passet forhindrer
+      samtidig, at "tun" bliver rød på "tunge". "norsk" er én OCR-redigering
+      fra "torsk". Sammensætninger med -fisk bagest står eksplicit.
+    contains:
+      - fisk
+      - tunfisk
+      - sværdfisk
+      - hellefisk
+      - klipfisk
+      - tørfisk
+      - torsk
+      - laks
+      - tun
+      - makrel
+      - alaskasej
+      - mørksej
+      - kulmule
+      - helleflynder
+      - rødfisk
+      - pollock
+      - sild
+      - brisling
+      - sardin
+      - ansjos
+      - rødspætte
+      - skrubbe
+      - kuller
+      - ørred
+      - pangasius
+      - tilapia
+      - søtunge
+      - rødtunge
+      - surimi
+      - kaviar
+      - rogn
+      - fish
+      - salmon
+      - tuna
+      - herring
+      - mackerel
+      - anchovy
+      - anchovies
+      - sardine
+    andre_sprog:
+      - hvidfisk
+      - regnbueørred
+      - sejfilet
+      - havtaske
+      - pighvar
+      - havkat
+      - stenbider
+      - lumpfisk
+      - aborre
+      - gedde
+      - sandart
+      - hestemakrel
+      - røget ål
+      - hoki
+      - lax
+      - tonfisk
+      - ansjovis
+      - strömming
+      - makrill
+      - hyse
+      - kveite
+      - ørret
+      - fisch
+      - thunfisch
+      - lachs
+      - seelachs
+      - hering
+      - kabeljau
+      - forelle
+      - sardell
+      - haddock
+      - trout
+    maybe:
+      - tunge
+      - worcestershiresauce   # indeholder klassisk ansjos
+      - worcestershire sauce
+      - omega-3               # ofte fiskeolie, men kan være alger
+    exclude:
+      - norsk
+      - lakserende
+      - laksativ
+      - laxativ
+      - laxerande
+      - heringsind          # »NÆRINGSINDHOLD« læst skævt
+      - tunesi
+      - kulør               # ~kuller, når der gættes i en tekst fra et billede
+      - sukkerkulør
+      - karamelkulør
+      - madkulør
+
+  - slug: jordnoed
+    name_da: Jordnødder
+    name_en: Peanuts
+    off_tag: "en:peanuts"
+    eu14: true
+    note: >
+      Jordnød er en bælgfrugt, ikke en nød — den har sin egen post, og
+      "nødder"-posten udelukker den tilsvarende. Jordnøddeolie er IKKE
+      undtaget i EU's mærkningsregler og forbliver rød.
+    contains:
+      - jordnød
+      - peanut
+      - peanuts
+      - arachisolie
+      - arachis
+    andre_sprog:
+      - peanøtt
+      - peanött
+      - jordnöt
+      - jordnøtt
+      - erdnuss
+      - erdnuß
+      - erdnüsse
+      - groundnut
+
+  - slug: soja
+    name_da: Soja
+    name_en: Soy
+    off_tag: "en:soybeans"
+    eu14: true
+    note: >
+      Præfikset dækker sojamælk, sojaolie, sojalecithin osv. Bemærk at
+      sojamælk står i mælkeproteinets exclude men er CONTAINS her — det er
+      hele pointen med per-allergen-regler. Ren lecithin uden angivet kilde
+      er maybe, som under æg.
+    contains:
+      - soja
+      - soya
+      - soy
+      - soybean
+      - tofu
+      - edamame
+      - miso
+      - tempeh
+      - tamari
+    andre_sprog:
+      - shoyu
+      - natto
+      - okara
+    maybe:
+      - lecithin
+      - lecitin
+      - e322
+      - vegetabilsk protein
+
+  - slug: noedder
+    name_da: Nødder
+    name_en: Tree nuts
+    off_tag: "en:nuts"
+    eu14: true
+    note: >
+      EU's liste er otte arter — hverken muskatnød, kokosnød eller jordnød
+      hører til, og alle tre skal i exclude, fordi OCR-fuzzy ellers finder
+      "nødde" i vinduer inde i ordene. "nødvendig" ("rystes om nødvendigt")
+      er én redigering fra "nødde" og ryger med af samme grund.
+      Mandelaroma er som jordbæraroma: gul, ikke rød.
+    contains:
+      - skalfrugt
+      - makadamia
+      - nutella
+      - nødde
+      - nødder
+      - mandel
+      - mandler
+      - bittermandel
+      - marcipan
+      - råmarcipan
+      - marzipan
+      - nougat
+      - nugat
+      - hasselnød
+      - valnød
+      - cashew
+      - pekan
+      - pekannød
+      - paranød
+      - pistacie
+      - pistache
+      - macadamia
+      - almond
+      - hazelnut
+      - walnut
+      - pecan
+      - pistachio
+      - brazil nut
+      - nuts
+      - gianduja            # hasselnød og chokolade
+      - frangipane          # mandelcreme
+    # »Nöt« alene er med vilje udeladt: på svensk er det oksekød.
+    andre_sprog:
+      - mandlar
+      - paranuss
+      - paranüsse
+      - schalenfrücht
+      - pistasj
+      - nötter
+      - hasselnöt
+      - valnöt
+      - paranöt
+      - pekannöt
+      - nøtter
+      - hasselnøtt
+      - valnøtt
+      - paranøtt
+      - pekannøtt
+      - nüsse
+      - nuss
+      - haselnuss
+      - haselnüsse
+      - walnuss
+      - walnüsse
+      - pistazie
+      - flagemandel
+      - flagemandler
+      - smuttemandel
+      - smuttemandler
+      - acajounød
+      - queenslandnød
+      - sötmandel
+      - pistagenöt
+      - pistagemandel
+      - haselnuß
+      - walnuß
+    maybe:
+      - krokant
+      - mandelaroma         # ofte syntetisk, men verificér
+      - nøddearoma
+      - pralin
+      - persipan            # som marcipan, men af abrikoskerner; står tit ved mandler
+      - amaretti
+      - amaretto
+      # Ikke nødder i EU's forstand, så de har ikke krav på at blive fremhævet.
+      # Nogen, der ikke tåler nødder, skal selv se dem.
+      - pinjekerne
+      - pinjenød
+      - pinenut
+      - pine nut
+      - kastanje
+      - chestnut
+    exclude:
+      - muskatnød           # krydderi, ikke nød
+      - kokosnød            # ikke på EU's nøddeliste
+      - jordnød             # egen post — bælgfrugt, ikke nød
+      - nødvendig
+
+  - slug: selleri
+    name_da: Selleri
+    name_en: Celery
+    off_tag: "en:celery"
+    eu14: true
+    note: >
+      Knold- og bladselleri har allergenet bagest og skal stå eksplicit.
+      Skjult selleri i krydderiblandinger SKAL deklareres efter EU-reglerne,
+      så "krydderier" alene udløser ingenting.
+    contains:
+      - selleri
+      - knoldselleri
+      - bladselleri
+      - stangselleri
+      - blegselleri
+      - celery
+      - rodselleri
+    andre_sprog:
+      - rotselleri
+      - stjälkselleri
+      - knollensellerie
+      - staudensellerie
+      - celeriac
+
+  - slug: sennep
+    name_da: Sennep
+    name_en: Mustard
+    off_tag: "en:mustard"
+    eu14: true
+    contains:
+      - sennep
+      - dijonsennep
+      - mustard
+      - grovsennep
+      - honningsennep
+    exclude:
+      - senfølge
+      - senape              # italiensk; »può contenere tracce di senape« er spor, ikke indhold
+    andre_sprog:
+      - senap
+      - dijonsenap
+      - senf
+
+  - slug: sesam
+    name_da: Sesam
+    name_en: Sesame
+    off_tag: "en:sesame-seeds"
+    eu14: true
+    note: >
+      Tahin er ren sesam og altid rød. Hummus og halva laves NÆSTEN altid
+      med sesam, men ikke altid — gul, producenten tjekkes. "tahiti"
+      (vanilje) er én OCR-redigering fra "tahin", deraf exclude.
+    contains:
+      - sesam
+      - tahin
+      - tahini
+      - sesame
+    maybe:
+      - hummus
+      - humus
+      - halva
+    exclude:
+      - tahiti
+      - nektarin            # ~tahin, når der gættes i en tekst fra et billede
+
+  - slug: sulfit
+    name_da: Svovldioxid og sulfitter
+    name_en: Sulphur dioxide and sulphites
+    off_tag: "en:sulphur-dioxide-and-sulphites"
+    eu14: true
+    note: >
+      Sammensætningerne (natriumsulfit osv.) har allergenet bagest og står
+      eksplicit, sammen med E220-E228. Sulfat er IKKE sulfit — ét bogstav
+      og én OCR-redigering i forskel, så de ufarlige sulfater står i
+      exclude, både alene og i deres almindelige sammensætninger.
+    contains:
+      - svovldioxid
+      - sulfit
+      - sulfitter
+      - natriumsulfit
+      - natriumhydrogensulfit
+      - natriumbisulfit
+      - natriumdisulfit
+      - natriummetabisulfit
+      - kaliummetabisulfit
+      - kaliumdisulfit
+      - kaliumhydrogensulfit
+      - calciumsulfit
+      - calciumhydrogensulfit
+      - e220
+      - e221
+      - e222
+      - e223
+      - e224
+      - e226
+      - e227
+      - e228
+      - sulphite
+      - sulfite
+      - sulphur dioxide
+      - sulfur dioxide
+      - metabisulfit
+    andre_sprog:
+      - svoveldioxid
+      - svoveldioksid
+      - svaveldioxid
+      - schwefeldioxid
+      - so2
+    exclude:
+      - sulfat
+      - calciumsulfat       # E516, ufarligt
+      - magnesiumsulfat     # E518, ufarligt
+      - ammoniumsulfat      # E517, ufarligt
+      - jernsulfat          # kosttilskud, ufarligt for sulfit-allergikere
+      - natriumsulfat       # E514, ufarligt
+      - kaliumsulfat        # E515, ufarligt
+
+  - slug: lupin
+    name_da: Lupin
+    name_en: Lupin
+    off_tag: "en:lupin"
+    eu14: true
+    note: >
+      Dukker op som lupinmel i glutenfrit bagværk — præcis dér, hvor man
+      tror man har købt sig fri af problemer.
+    contains:
+      - lupin
+      - lupine
+
+  - slug: bloeddyr
+    name_da: Bløddyr
+    name_en: Molluscs
+    off_tag: "en:molluscs"
+    eu14: true
+    note: >
+      "kanelsnegle" indeholder ordret "snegl", og OCR-fuzzy finder det i
+      vinduet — deraf exclude. "Østersøen" ("fanget i Østersøen") er ét
+      vindue fra "østers" af samme grund. Blå-/kammusling har allergenet
+      bagest og står eksplicit.
+    contains:
+      - bløddyr
+      - musling
+      - blåmusling
+      - kammusling
+      - hjertemusling
+      - venusmusling
+      - østers
+      - østerssauce
+      - vinbjergsnegl
+      - sandmusling
+      - blæksprutte
+      - calamari
+      - snegl
+      - mussel
+      - mussels
+      - oyster
+      - squid
+      - octopus
+      - scallop
+      - clam
+    andre_sprog:
+      - jakobsmusling
+      - knivmusling
+      - blötdjur
+      - musslor
+      - mussla
+      - blåmussl
+      - ostron
+      - bläckfisk
+      - blekksprut
+      - blåskjell
+      - kamskjell
+      - weichtier
+      - muschel
+      - miesmuschel
+      - jakobsmuschel
+      - austern
+      - tintenfisch
+      - cuttlefish
+      - mollusc
+    maybe:
+      - skaldyr
+      - skalldyr
+      - skaldjur
+    exclude:
+      - kanelsnegl
+      - østershat           # en svamp
+      - østersø
+
+  - slug: jordbaer
+    name_da: Jordbær
+    name_en: Strawberry
+    off_tag: null             # IKKE på EU-14-listen → kun fritekst virker
+    eu14: false
+    note: >
+      Findes ikke i allergens_tags. Skal altid findes i ingredienslisten.
+      "Bærblanding" og "røde frugter" giver derfor MAYBE, ikke CONTAINS —
+      producenten skal ringes op.
+    contains:
+      - jordbær
+      - skovjordbær
+      - markjordbær
+      - vildjordbær
+      - jordbærpuré
+      - jordbærpure
+      - jordbærsaft
+      - jordbærkoncentrat
+      - jordbærstykker
+      - jordbærmarmelade
+      - fragaria
+      - strawberry
+      - strawberries
+    andre_sprog:
+      - jordgubb              # jordgubbar, jordgubbspuré
+      - erdbeer
+    maybe:
+      - smoothie
+      - frugtsalat
+      - frugtkurv
+      - frugtmix
+      - vilde bær
+      - wild berries
+      - forest fruit
+      - skogsbär
+      - skogsbær
+      - waldbeer
+      - jordbæraroma          # ofte syntetisk, men verificér
+      - jordgubbsarom
+      - erdbeeraroma
+      - bærblanding
+      - bærmix
+      - blandede bær
+      - skovbær
+      - røde bær
+      - røde frugter
+      - frugtblanding
+      - frugtkoncentrat
+      - bærpuré
+      - berry
+      - mixed berries
+      - red fruits
+    exclude:
+      - jordbærplante
+      - jordbærkløver
+
+  - slug: banan
+    name_da: Banan
+    name_en: Banana
+    off_tag: null
+    eu14: false
+    note: >
+      Som jordbær — ikke EU-14. Bananmel dukker op i glutenfri bagværk,
+      og "tropisk frugtblanding" er næsten altid banan.
+    contains:
+      - pisang
+      - plantan
+      - banan
+      - bananpuré
+      - bananpure
+      - bananmel
+      - bananflager
+      - bananchips
+      - bananstykker
+      - grøn banan
+      - banana
+      - plantain
+    maybe:
+      - frugtsalat
+      - frugtkurv
+      - frugtmix
+      - tropisk frugtblanding
+      - tropisk frugt
+      - smoothie
+      - frugtblanding
+      - frugtpuré
+      - tropical fruit
+    exclude:
+      - bananfluer
+
+  - slug: kiwi
+    name_da: Kiwi
+    name_en: Kiwi
+    off_tag: null
+    eu14: false
+    note: >
+      Som banan — ikke EU-14, findes kun i fritekst. Gemmer sig i smoothie,
+      multifrugt og "tropisk frugt". KIWI er også en norsk butikskæde.
+    contains:
+      - kiwi
+      - kiwifrugt
+      - kiwibær
+      - kinesisk stikkelsbær
+    andre_sprog:
+      - kiwifruit
+      - kiwifrukt
+      - kiivi
+      - chinese gooseberry
+      - kivi
+      # Fire bogstaver er for lidt at gætte på, så de almindelige læsefejl står her.
+      - klwi
+      - kiwl
+      - klwl
+      - k1wi
+      - kiw1
+      - k1w1
+      - kivvi
+      - kiwí
+      - kíwi
+      - actinidia
+      - actinidin
+      - guldkiwi
+      - minikiwi
+    maybe:
+      - kiwiaroma
+      - kiwiarom
+      - frugtsalat
+      - frugtkurv
+      - frugtmix
+      - smoothie
+      - frugtblanding
+      - blandet frugt
+      - tørret frugt
+      - frugtpuré
+      - multifrugt
+      - tropisk frugtblanding
+      - tropisk frugt
+      - eksotisk frugt
+      - eksotiske frugter
+      - mixed fruit
+      - multifruit
+      - tropical fruit
+      - exotic fruit
+      - tropiske frugter
+      - tropisk frukt
+      - tropiska frukter
+      - tropische frucht
+      - tropische früchte
+      - tropischen früchten
+      - eksotisk frukt
+      - exotisk frukt
+      - exotiska frukter
+      - exotische frucht
+      - exotische früchte
+      - exotischen früchten
+      - südfrüchte
+      - blandede frugter
+    exclude:
+      # Med »AS«: »… æble, kiwi / Norge: importør« er stadig kiwi.
+      - kiwi norge as
+      - kivik                 # svensk by og et mosteri
+      - kiwi mini pris
+      - kiwi minipris
+
+  - slug: tomat
+    name_da: Tomat
+    name_en: Tomato
+    off_tag: null
+    eu14: false
+    note: >
+      Som jordbær og banan — ikke EU-14, findes kun i fritekst. Ketchup og
+      passata ER tomat. "automat" og "aromatiseret" er OCR-vinduer fra
+      "tomat", og tomatillo er en anden plante — deraf de tre exclude.
+    contains:
+      - san marzano
+      - tomat
+      - cherrytomat
+      - blommetomat
+      - cocktailtomat
+      - datteltomat
+      - ketchup
+      - passata
+      - tomato
+    maybe:
+      - blandet salat
+      - salatblanding
+      - grøntsagsblanding
+      - grøntsagsmix
+      - e 160d
+      - e-160d
+      - salsa
+      - lycopen             # E160d, farvestof udvundet af tomat
+      - lykopen
+      - e160d
+    exclude:
+      - tomatillo
+      - automat
+      - aromatiseret
+      - aromatisk
+
+  - slug: avocado
+    name_da: Avocado
+    name_en: Avocado
+    off_tag: null
+    eu14: false
+    note: >
+      Ikke EU-14, findes kun i fritekst. Staves både med c og k på dansk.
+      Guacamole ER avocado.
+    contains:
+      - avocado
+      - avokado
+      - guacamole
+    maybe:
+      - blandet salat
+      - salatblanding
+      - frugtsalat
+      - smoothie
+
+  - slug: abrikos
+    name_da: Abrikos
+    name_en: Apricot
+    off_tag: null
+    eu14: false
+    note: >
+      Ikke EU-14. Persipan er marcipan lavet af abrikos- eller ferskenkerner, og
+      amaretti og amaretto laves tit af abrikoskerner: gule, for det står der ikke.
+    contains:
+      - abrikos
+    andre_sprog:
+      - aprikos
+      - apricot
+    maybe:
+      - pluot
+      - smoothie
+      - frugtsalat
+      - frugtkurv
+      - frugtmix
+      - abrikosaroma
+      - aprikosarom
+      - persipan
+      - amaretti
+      - amaretto
+      - stenfrugt
+      - tørret frugt
+      - tørrede frugter
+      - multifrugt
+      - frugtblanding
+      - frugtkoncentrat
+      - frugtpuré
+      - frugtpure
+      - blandet frugt
+      - mixed fruit
+
+  - slug: hindbaer
+    name_da: Hindbær
+    name_en: Raspberry
+    off_tag: null
+    eu14: false
+    note: >
+      Som jordbær: »skovbær« og »røde frugter« siger ikke hvilke, så de er gule.
+    contains:
+      - loganbær
+      - boysenbær
+      - taybær
+      - hindbær
+    andre_sprog:
+      - hallon
+      - bringebær
+      - himbeer
+      - raspberry
+      - raspberries
+      - rubus idaeus
+      - boysenberry
+      - boysenberries
+      - loganberry
+      - loganberries
+      - tayberry
+      - tayberries
+    maybe:
+      - smoothie
+      - frugtsalat
+      - frugtkurv
+      - frugtmix
+      - vilde bær
+      - wild berries
+      - forest fruit
+      - skogsbär
+      - skogsbær
+      - waldbeer
+      - hindbæraroma
+      - hallonarom
+      - bringebæraroma
+      - himbeeraroma
+      - bærblanding
+      - bærmix
+      - blandede bær
+      - skovbær
+      - røde bær
+      - røde frugter
+      - bærpuré
+      - bærpure
+      - berry
+      - mixed berries
+      - red fruits
+      - frugtblanding
+      - frugtkoncentrat
+      - frugtpuré
+      - frugtpure
+      - blandet frugt
+      - mixed fruit
+
+  - slug: brombaer
+    name_da: Brombær
+    name_en: Blackberry
+    off_tag: null
+    eu14: false
+    note: >
+      Som hindbær. Loganbær, boysenbær og taybær er krydsninger af hindbær og
+      brombær, så de er røde for dem begge.
+    contains:
+      - loganbær
+      - boysenbær
+      - taybær
+      - marionbær
+      - brombær
+    andre_sprog:
+      - björnbär
+      - bjørnebær
+      - brombeer
+      - blackberry
+      - blackberries
+      - boysenberry
+      - boysenberries
+      - loganberry
+      - loganberries
+      - tayberry
+      - tayberries
+      - rubus fruticosus
+    maybe:
+      - smoothie
+      - frugtsalat
+      - frugtkurv
+      - frugtmix
+      - vilde bær
+      - wild berries
+      - forest fruit
+      - skogsbär
+      - skogsbær
+      - waldbeer
+      - brombæraroma
+      - björnbärsarom
+      - bjørnebæraroma
+      - brombeeraroma
+      - bærblanding
+      - bærmix
+      - blandede bær
+      - skovbær
+      - røde bær
+      - røde frugter
+      - bærpuré
+      - bærpure
+      - berry
+      - mixed berries
+      - red fruits
+      - frugtblanding
+      - frugtkoncentrat
+      - frugtpuré
+      - frugtpure
+      - blandet frugt
+      - mixed fruit
+
+  - slug: fersken
+    name_da: Fersken
+    name_en: Peach
+    off_tag: null
+    eu14: false
+    note: >
+      Ikke EU-14. En nektarin ER en fersken, bare uden dun, så den er rød.
+      »Ferske« er ét bogstav fra »fersken« og står i kendte_ord.
+    contains:
+      - ferskner
+      - fersken
+      - nektarin
+    andre_sprog:
+      - persikor
+      - persika
+      - persiko
+      - pfirsich
+      - peach
+      - nectarine
+    maybe:
+      - pluot
+      - smoothie
+      - frugtsalat
+      - frugtkurv
+      - frugtmix
+      - ferskenaroma
+      - persikoarom
+      - pfirsicharoma
+      - persipan
+      - stenfrugt
+      - tørret frugt
+      - tørrede frugter
+      - multifrugt
+      - frugtblanding
+      - frugtkoncentrat
+      - frugtpuré
+      - frugtpure
+      - blandet frugt
+      - mixed fruit
+
+  - slug: farvestof
+    name_da: Farvestoffer (E100–E199)
+    name_en: Food colours (E100–E199)
+    off_tag: null
+    eu14: false
+    # Alle numre fra E100 til og med E199, også »E 160a« og »E-102«. Ikke E1105
+    # eller E1422, og ikke »e 150 g«, som er mærket for nettovægt.
+    e_numre: [100, 199]
+    note: >
+      Alle farvestoffer med E100 til E199, også de naturlige, og de samme stoffer
+      ved navn. »Farvestof« skal stå foran på pakken, så ordet alene er gult: et
+      menneske ser, hvilket det er. Det samme er stoffer, der også er vitamin,
+      mineral eller krydderi. »Grøn S« (E142) mangler, for det er også begyndelsen
+      på »grøn salat«; »farvestof« foran gør den gul. Det samme gælder aluminium, sølv,
+      guld og gurkemeje, som oftest er emballage eller krydderi.
+    contains:
+      - betakaroten
+      - kulør
+      - madkulør
+      - kobberklorofyl
+      - plantekul
+      - jernhydroxid
+      - kochenille
+      - brillantblå
+      - brilliant blå
+      - brillantsort
+      - tartrazin
+      - quinolingult
+      - kinolingult
+      - paraorange
+      - karmin
+      - karminsyre
+      - cochenille
+      - azorubin
+      - carmoisin
+      - nykokcin
+      - nykockin
+      - erythrosin
+      - allurarød
+      - patentblå
+      - indigotin
+      - indigokarmin
+      - brilliantblå
+      - briljantblå
+      - brilliantsort
+      - briljantsort
+      - karamelkulør
+      - sukkerkulør
+      - karamelfarve
+      - ammonieret karamel
+      - vegetabilsk kul
+      - kurkumin
+      - klorofyl
+      - karoten
+      - annatto
+      - paprikaoleoresin
+      - rødbedefarve
+      - titandioxid
+      - jernoxid
+      - azofarvestof
+      - azofarve
+    andre_sprog:
+      - betacaroten
+      - betacarotin
+      - kobberchlorophyl
+      - kopparklorofyll
+      - cochineal
+      - carminsyre
+      - indigocarmin
+      - orange yellow s
+      - gul orange s
+      - sunset yellow
+      - quinoline yellow
+      - chinolingelb
+      - allura red
+      - allurarot
+      - ponceau
+      - patent blue
+      - patentblau
+      - brilliant blue
+      - brilliant black
+      - carmine
+      - karminsäure
+      - koschenille
+      - curcumin
+      - caroten
+      - carotin
+      - chlorophyl
+      - caramel color
+      - sockerkulör
+      - karamellfärg
+      - zuckerkulör
+      - vegetable carbon
+      - carbo medicinalis
+      - beetroot red
+      - betanin
+      - bixin
+      - norbixin
+      - capsanthin
+      - capsorubin
+      - lycopen
+      - lykopen
+      - apocarotenal
+      - canthaxanthin
+      - anthocyan
+      - antocyan
+      - titanium dioxide
+      - iron oxide
+      - fast green
+      - brun ht
+      - brown ht
+      - litholrubin
+      - artificial color
+    maybe:
+      - "farve:"
+      - "farver:"
+      - farve (
+      - farver (
+      - madfarve
+      - fødevarefarve
+      - farvestof
+      - farvetilsætning
+      - färgämne
+      - fargestoff
+      - farbstoff
+      - colour
+      - colors
+      - amarant
+      - riboflavin
+      - lutein
+      - paprikaekstrakt
+      - calciumcarbonat
+      - calciumkarbonat
+    exclude:
+      - farvestoffri
+      - kuller              # fisken, ikke »kulør«
+      - uden farvestof
+      - uden kunstige farve
+      - uden kunstigt farvestof
+      - uden tilsat farve
+      - uden tilsatte farve
+      - uden azofarve
+      - ingen farvestof
+      - ingen kunstige farve
+      - ingen tilsatte farve
+      - ingen azofarve
+      - utan färgämne
+      - uten fargestoff
+      - ohne farbstoff
+      - no artificial colour
+      - no artificial color
+      - without artificial colour
+      - free from artificial colour
+      - no added colour
+      - no colours
+      - amarantmel
+      - amarantfrø
+      - amarantkerner
+
+# Generelle sporadvarsler — matches på tværs af alle allergener.
+# Giver aldrig CONTAINS, kun TRACE_RISK.
+trace_markers:
+  - kan indeholde spor af
+  - kan indeholde spor
+  - kan indeholde
+  - fremstillet på et anlæg
+  - fremstillet på fabrik
+  - produceret på et anlæg
+  - hvor der også anvendes
+  - hvor der også håndteres
+  - may contain traces
+  - may contain
+  - produced in a facility
+  - manufactured on equipment
+
+# Det samme på svensk, norsk og tysk — stod på 8 af 332 rigtige pakker. Uden
+# dem ville "Kan innehålla spår av mjölk" blive rød. De er holdt for sig,
+# fordi en sætning her aldrig regnes for vag: "spår av nötter" nævner et
+# allergen, appen bare ikke kan navnet på, og må ikke gøre alle 17 gule.
+trace_markers_andre_sprog:
+  - kan innehålla spår av
+  - kan innehålla
+  - kan inneholde spor av
+  - kan inneholde
+  - kann spuren von
+
+# Harmløse ord, der LIGNER et allergen, når appen gætter på fejllæst tekst
+# fra et foto: "finvalsede" indeholder næsten "valle", "minutter" næsten
+# "butter". Er ordet læst præcis sådan, er det ikke en fejllæsning.
+# Samme ord uden sin streg eller prik regnes med af sig selv ("logpulver",
+# "datomarkning", "Danmärk") — hver tredje ø blev læst som o på rigtige fotos.
+# Gælder KUN gættet (OCR_FUZZY) — contains/maybe/exclude rører de ikke.
+# Et ord her må aldrig selv nævne et allergen; tests/test_kendte_ord.py
+# håndhæver det, og at ordene i tests/danske_madord.txt går fri.
+kendte_ord:
+  # pulver og engelsk reklame (~ægpulver, ~cream)
+  - ingefærpulver
+  - creating
+  # afskallet, valset (~valle)
+  - afskallede
+  - afskallet
+  - skallede
+  - skallet
+  - uskallede
+  - uskallet
+  - skaller
+  - frøskaller
+  - psylliumfrøskaller
+  - loppefrøskaller
+  - risskaller
+  - vallmofrö               # valmuefrø på svensk
+  - vallmofrön
+  - bauernallee             # tysk gadenavn
+  - finvalsede
+  - finvalset
+  - grovvalsede
+  - grovvalset
+  - storvalsede
+  - storvalset
+  - varmvalsede
+  - varmvalset
+  - tromlevalsede
+  - tromlevalset
+  - valsede
+  - valset
+  - valser
+  # mærkning (~mælk, ~tomat)
+  - mærkning
+  - mærkningen
+  - mærket
+  - datomærkning
+  - energimærkning
+  - holdbarhedsmærkning
+  - fuldkornsmærket
+  - miljømærket
+  - nøglehulsmærket
+  - svanemærket
+  - varemærke
+  - datomærking             # læst uden n; kan ikke være andet
+  - danmark                 # for "Danmärk"
+  # svensk og markedsføring (~mælk, ~smør)
+  - märkning
+  - märkningen
+  - markedsføres
+  - markedsført
+  - markedsføring
+  - pappersförpackning
+  - pastöriserad
+  - ultrapastöriserad
+  - uitrapastöriserad       # lille l og stort I er samme streg
+  # pulver (~ægpulver)
+  - løgpulver
+  - hvidløgpulver
+  - hvidløgspulver
+  - rødløgspulver
+  - gærpulver
+  - æblepulver
+  # engelsk og dansk kosttekst (~banan)
+  - balance
+  - balanced
+  - balanceret
+  # frisk (~fersken)
+  - ferske
+  - forsker
+  - forsket
+  # målt på familiens billeder (~mandel, ~nugat, ~pekan, ~karmin). »Rødder« og
+  # »fødder« er med vilje IKKE her: de kan være et fejllæst »nødder«.
+  - jordmandel              # knoldfladaks, ikke en mandel
+  - jordmandelmel
+  - løggranulat
+  - plantekerner            # (~plantekul)
+  - plantekost
+  - ansökan
+  - farming
+  # granulat i alle afskygninger (~nugat): kartoffelgranulat blev til nødder (0.60.0)
+  - granulat
+  - kartoffelgranulat
+  - hvidløgsgranulat
+  - hvidløggranulat
+  - rødløgsgranulat
+  - grøntsagsgranulat
+  - bouillongranulat
+  - sukkergranulat
+  - gærgranulat
+  - kaffegranulat
+  # opbevaring (~tempeh). Stod på hver sjette etiket
+  - stuetemperatur
+  - stuetemperaturen
+  - rumtemperatur
+  - rumstemperatur
+  - køletemperatur
+  - køleskabstemperatur
+  - temperatur
+  - temperaturer
+  - temperaturen
+  - tempereres
+  # dato og mærkning (~mælk, ~tomat)
+  - datomærkningen
+  - datomærket
+  - datomærk
+  - bemærk
+  # næring (~tomat). »umattede« er læst uden æ; kan ikke være andet
+  - enkeltumættede
+  - enkeltumattede
+  - flerumættede
+  - flerumattede
+  - enkeltomättade
+  # pasta, kød og tilberedning (~valle, ~sesam, ~kefir, ~fløde, ~smelteost)
+  - farfalle
+  - grisekam
+  - svinekam
+  - udblødes
+  - udblødt
+  - udblødte
+  - smeltes
+  - tallerken
+  - tallerkener
+  - tallerkenen
+  # andre sprog (~valle, ~havre, ~kvark, ~spelt, ~banan, ~tomat)
+  - håller
+  - innehåller
+  - values
+  - schutzatmosphäre
+  - bakverk
+  - sisältää
+  - balanserad
+  - aromatic
+  - päällyste
+  # øvrige
+  - minutter
+  - portionsstørrelse
+  - kakaosmör
+  - karamelliseret
+  - karamelliserede
+  - fuldkornsris
+  - soltørrede
+  - gulerødder
+  - cayennepeber
+  - vitamin
+  - vitaminer
+  # IKKE baconstykker: to bogstaver fra bananstykker.

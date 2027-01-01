@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "AllergiScan",
+  "short_name": "AllergiScan",
+  "description": "Scan en vare, og se, om den kan spises.",
+  "lang": "da",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#E4E9EC",
+  "theme_color": "#12181C",
+  "icons": [
+    {
+      "src": "/static/ikon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/static/ikon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/static/ikon-maske-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

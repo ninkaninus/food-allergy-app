@@ -1,0 +1,8 @@
+fastapi==0.170.6
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
+pillow==13.0.0
+numpy==2.2.1
+rapidocr==3.9.2
+onnxruntime==1.28.0
+opencv-python-headless==4.11.0.86
