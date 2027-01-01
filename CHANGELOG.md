@@ -3,6 +3,11 @@
 Skrevet til dem, der bruger appen — ikke til dem, der læser commits.
 Nyeste øverst. Vises i appen via »Nyheder« i bunden.
 
+## 0.78.1 — 1. januar 2027
+
+- **Vælger du en butik, er kædens egne varer også med.** Coops varer vises i SuperBrugsen, Kvickly og 365discount, og Sallings i
+  Netto, føtex og Bilka. Du kan også vælge hele kæden.
+
 ## 0.78.0 — 1. januar 2027
 
 - **Appen finder selv butikken i baggrunden.** Hvert nyt billede bliver tjekket for butikkens navn og logo, når det kommer ind.

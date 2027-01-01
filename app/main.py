@@ -3675,6 +3675,7 @@ def _soeg(db: Session, bruger: User | None, slugs: list[str], *, q: str = "", st
     # er det slet ikke dømt endnu. Tæller KUN til at skjule, aldrig i dommen.
     ekstra = [s for s in fri if s not in slugs]
     hvor = _butikker(db) if bruger is not None else {}      # hvor familien handler, er ikke for alle
+    viser = butikker.viser(butik) if butik else set()
 
     # Skrevne ord: både i teksten og i indekset, som også kender Open Food Facts' led.
     med_ordet = ix.varer_med(db, uden)
@@ -3732,7 +3733,7 @@ def _soeg(db: Session, bruger: User | None, slugs: list[str], *, q: str = "", st
         if uden_navn and not navnloes:
             continue
         # Navnet først: at dømme koster, at sammenligne et navn gør ikke.
-        ramt = _navnetraef(q, _visningsnavn(p) or "Uden navn", p.brand, butikker_=hvor.get(p.ean, [])) if q else 2
+        ramt = _navnetraef(q, _visningsnavn(p) or "Uden navn", p.brand, butikker_=[x for b in hvor.get(p.ean, []) for x in butikker.viser(b)]) if q else 2
         if not ramt and soegt_hylde and hylde(p) == soegt_hylde:
             ramt = 1
         if not ramt:
@@ -3759,7 +3760,7 @@ def _soeg(db: Session, bruger: User | None, slugs: list[str], *, q: str = "", st
         return not gruppe_ or k["gruppe"] == gruppe_
 
     def match_butik(k: dict) -> bool:
-        return not butik or bruger is None or butik in k["butikker"]
+        return not butik or bruger is None or not viser.isdisjoint(k["butikker"])
 
     def filtrer(*undtag: str) -> list[dict]:
         proever = {"status": match_status, "fri_for": match_fri, "gruppe": match_gruppe, "butik": match_butik}
@@ -3775,13 +3776,13 @@ def _soeg(db: Session, bruger: User | None, slugs: list[str], *, q: str = "", st
     }
     hylder = [k["gruppe"] for k in filtrer("gruppe")]
     raekkefoelge = [*GRUPPER, ANDET]
-    i_butik = [b for k in filtrer("butik") for b in k["butikker"]] if bruger is not None else []
+    i_butik = [set(k["butikker"]) for k in filtrer("butik")] if bruger is not None else []
     facetter = {
         "status": status_antal,
         "gruppe": [{"navn": g, "antal": hylder.count(g)} for g in raekkefoelge
                    # Den valgte er altid med, også tom: ellers kan den ikke slås fra.
                    if g in hylder or g == gruppe_],
-        "butik": [{"navn": b, "antal": n} for b in butikker.BUTIKKER if (n := i_butik.count(b)) or b == butik] if bruger is not None else [],
+        "butik": [{"navn": b, "antal": n} for b in butikker.BUTIKKER if (n := sum(not butikker.viser(b).isdisjoint(x) for x in i_butik)) or b == butik] if bruger is not None else [],
     }
 
     traef = filtrer()
@@ -3840,8 +3841,8 @@ def _butikker(db: Session, eans: list[str] | None = None) -> dict[str, list[str]
     for ean, fil in db.execute(kun(select(ProductPhoto.product_ean, ProductPhoto.fil), ProductPhoto.product_ean)):
         laest.setdefault(ean, []).append(raa_tekst(mappe_ / fil))
     maerker = dict(db.execute(kun(select(Product.ean, Product.brand), Product.ean)).all())
-    return {e: butikker.i_orden({b for b, vaek in sagt.get(e, {}).items() if not vaek}
-                                | {b for b in butikker.paa_pakken(maerker.get(e), laest.get(e, [])) if not sagt.get(e, {}).get(b)}) for e in (maerker if eans is None else eans)}
+    return {e: butikker.i_orden(butikker.uden({b for b, vaek in sagt.get(e, {}).items() if not vaek} | butikker.paa_pakken(maerker.get(e), laest.get(e, [])),
+                                              {b for b, vaek in sagt.get(e, {}).items() if vaek})) for e in (maerker if eans is None else eans)}
 
 
 def _laes_forsider(db: Session, eans: list[str]) -> None:
@@ -3854,6 +3855,8 @@ def _laes_forsider(db: Session, eans: list[str]) -> None:
 
 
 def _saet_butik(db: Session, ean: str, butik: str, med: bool) -> None:
+    if med and (i_kaeden := butikker.KAEDER.get(butik)):      # hele kæden: så gælder et tidligere nej til én af dens butikker ikke mere
+        db.execute(delete(ProductButik).where(ProductButik.product_ean == ean, ProductButik.butik.in_(i_kaeden), ProductButik.vaek.is_(True)))
     r = db.scalar(select(ProductButik).where(ProductButik.product_ean == ean, ProductButik.butik == butik).with_for_update())
     if r is None:
         db.add(ProductButik(product_ean=ean, butik=butik, vaek=not med))
@@ -3983,7 +3986,7 @@ def mappe(
     uset = {e for e, at in nyeste.items() if e in svaret and at > svaret[e] and not _er_loes(e)}
     varer, tvivl, mangler = [], [], []
     for v in _soeg(db, user, p["slugs"], limit=10**6, status="safe", kun=p)["varer"]:
-        kort = {n: v[n] for n in ("ean", "navn", "maerke", "gruppe", "loes", "mini_url", "butikker")}
+        kort = {n: v[n] for n in ("ean", "navn", "maerke", "gruppe", "loes", "mini_url")} | {"butikker": butikker.paa_papir(v["butikker"])}
         if v["stale"] or v["uenig"] or v["gentjek"] or v["problemer"] or v["anden_siger_nej"] or v["ean"] in uset:
             tvivl.append(kort)
         elif v["navn"] == "Uden navn" or not (v["mini_url"] or v["loes"]):

@@ -3122,7 +3122,7 @@ const SCENER = {
     cfg.profiler = [{id: 1, allergens: [{slug: 'aeg', active: true}]}];
     const V = (navn, butikker) => ({ean: '57' + navn.length, navn, status: 'safe', problemer: [], spor: [], gruppe: 'Kiks og kager', liste: true, butikker});
     cfg.soeg = {antal: 2, vist: 2, varer: [V('Kiks', ['Netto', 'x<i>']), V('Vafler', [])], facetter: {status: {alle: 2, safe: 2}, gruppe: [], butik: [{navn: 'Netto', antal: 1}]}};
-    cfg.kopi = {hvem: 'm@example.dk', slugs: ['aeg'], spor: {aeg: 'strict'}, varer: [['Kiks', 'Helsekost'], ['Vafler', 'SuperBrugsen'], ['Mild ost', 'Netto']].map(([navn, b], i) =>
+    cfg.kopi = {hvem: 'm@example.dk', slugs: ['aeg'], spor: {aeg: 'strict'}, varer: [['Kiks', 'Helsekost'], ['Vafler', 'Coop'], ['Mild ost', 'Netto']].map(([navn, b], i) =>
       ({ean: '570000000095' + i, navn, maerke: null, gruppe: 'Kiks og kager', loes: false, status: 'safe', stale: false, problemer: [], spor: [], butikker: [b]}))};
     const t = await start(), sidst = () => KALD.filter(u => u.startsWith('/api/soeg')).at(-1);
     await t.soeg();
@@ -3149,9 +3149,13 @@ const SCENER = {
     cfg.udenNet = true; await t.refreshAuth(); await vent(20);
     const find = async q => { $('#sQ').oninput({target: {value: q}}); await t.soeg(); return [...$('#sHits').innerHTML.matchAll(/<\/span><b>([^<]+)/g)].map(m => m[1]).join(); };
     tjek('uden signal: »ost« er ikke Helsekost, og »rug« er ikke SuperBrugsen', await find('ost') === 'Mild ost' && await find('rug') === '', $('#sHits').innerHTML);
+    for(const [b, ud] of [['SuperBrugsen', 'Vafler'], ['Coop', 'Vafler'], ['Netto', 'Mild ost'], ['Bilka', '']]){
+      $('#sButik').onchange({target: {value: b}}); await vent(5); tjek('uden signal i ' + b, await find('') === ud, $('#sHits').innerHTML); }
+    $('#sButik').onchange({target: {value: ''}}); await vent(5);
     tjek('men butikken kan skrives', await find('brugsen') === 'Vafler' && await find('kiks helse') === 'Kiks', $('#sHits').innerHTML);
     await find(''); cfg.udenNet = false; await t.refreshAuth(); await vent(20); await t.soeg();
     tjek('også når signalet har været væk', !/butik=/.test(sidst()), sidst());
+    tjek('hvilke egne varer der er med, siges', /Kun varer, appen ved kan købes i Netto, og Sallings egne varer/.test(await (async () => { $('#sButik').onchange({target: {value: 'Netto'}}); await vent(10); await t.soeg(); const s = $('#sHint').textContent; $('#sButik').onchange({target: {value: ''}}); await vent(10); return s; })()));
     $('#butikNu').value = 'Netto'; await $('#butikNu').onchange(); await t.soeg(); tjek('en ny butik følges igen', /butik=Netto/.test(sidst()));
     $('#butikNu').value = ''; await $('#butikNu').onchange(); await t.soeg(); tjek('ikke i butikken mere: hele listen', !/butik=/.test(sidst()), sidst());
     $('#sButik').onchange({target: {value: 'Netto'}}); await vent(10);

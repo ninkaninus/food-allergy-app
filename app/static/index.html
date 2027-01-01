@@ -2325,7 +2325,7 @@ let skjultSiden = 0;
    hun trykker, når hun kommer tilbage, og hvert femte minut. Er der en ny version (eller en, der er
    rullet tilbage), hentes siden forfra, men KUN når intet kan gå tabt: se optagetAf(). Hun lander,
    hvor hun var. */
-const SIDE_VERSION = '0.78.0';          // skal være den i app/version.py; tests/test_version.py holder øje
+const SIDE_VERSION = '0.78.1';          // skal være den i app/version.py; tests/test_version.py holder øje
 const IGEN = 'allergiscan.igen', PROEVET = 'allergiscan.opdateret-til';
 let nyVersion = null, versionKl = 0, svarKl = 0, sidsteTryk = 0, fotoKl = 0, opdaterUr = null;
 const lagret = {hent(n){ try { return JSON.parse(sessionStorage.getItem(n)); } catch { return null; } },
@@ -2898,11 +2898,11 @@ function soegIKopi({q, status, udenNavn, gruppe, butik}){
   // Som _butiksord() på serveren: »ost« er ikke Helsekost.
   const iButik = (o, bs) => o.length > 2 && (bs || []).some(b => [...ens(b).split(/[^a-z0-9]+/), ens(b).replace(/[^a-z0-9]/g, '')].some(x => x.startsWith(o) || (o.length > 4 && x.includes(o))));
   const alle = KOPI.varer.map(v => ({...v, status: kopiStatus(v) === 'gammel' ? 'unverified' : v.status, mini_url: null}))
-    .filter(v => ord.every(o => ens(v.navn + ' ' + (v.maerke || '')).includes(o) || iButik(o, v.butikker)) || (hylde && ens(v.gruppe) === hylde))
+    .filter(v => ord.every(o => ens(v.navn + ' ' + (v.maerke || '')).includes(o) || iButik(o, (v.butikker || []).flatMap(butikViser))) || (hylde && ens(v.gruppe) === hylde))
     .filter(v => !udenNavn || v.navn === 'Uden navn');
   const er = (v, s) => s === 'alle' || (s === 'uafklaret' ? v.status === 'caution' || v.status === 'unverified' : v.status === s);
-  const iB = v => !butik || (v.butikker || []).includes(butik), paa = v => !gruppe || v.gruppe === gruppe, valgte = alle.filter(v => paa(v) && iB(v)), varer = valgte.filter(v => er(v, status));
-  const butikker = new Map(butik ? [[butik, 0]] : []); for(const v of alle.filter(v => er(v, status) && paa(v))) for(const b of v.butikker || []) butikker.set(b, (butikker.get(b) || 0) + 1);
+  const med = butik ? butikViser(butik) : [], iB = v => !butik || (v.butikker || []).some(b => med.includes(b)), paa = v => !gruppe || v.gruppe === gruppe, valgte = alle.filter(v => paa(v) && iB(v)), varer = valgte.filter(v => er(v, status));
+  const butikker = new Map(butik ? [[butik, 0]] : []); for(const v of alle.filter(v => er(v, status) && paa(v))) for(const b of new Set((v.butikker || []).flatMap(butikViser))) butikker.set(b, (butikker.get(b) || 0) + 1);
   const hylder = new Map(); for(const v of alle.filter(v => er(v, status) && iB(v))) hylder.set(v.gruppe, (hylder.get(v.gruppe) || 0) + 1);
   return {kopi: kopiNaar(), antal: varer.length, vist: Math.min(varer.length, 200), varer: varer.slice(0, 200), sikre_uden_navn: 0,
     facetter: {status: Object.fromEntries(['alle', 'safe', 'uafklaret', 'unsafe'].map(s => [s, valgte.filter(v => er(v, s)).length])),
@@ -4705,7 +4705,7 @@ async function soeg(){
   bv.classList.toggle('valgt', !!butik);
 
   malUden(!d.kopi);
-  $('#sHint').textContent = (butik ? `Kun varer, appen ved kan købes i ${butik}. Der kan være flere: vælg »Alle butikker« for at se alt. ` : '')
+  $('#sHint').textContent = (butik ? `Kun varer, appen ved kan købes i ${butik}${kaedeAf(butik) ? `, og ${kaedeAf(butik)}s egne varer` : ''}. Der kan være flere: vælg »Alle butikker« for at se alt. ` : '')
     + (d.kopi ? `Ingen forbindelse. Listen er hentet ${d.kopi}, og kan være ændret siden. Læs altid etiketten.`
     : skjult ? `Kun varer, hvor appen har fundet ${skjult}, er skjult. »Sikker« gælder stadig kun: ${saetNavne()}. Læs altid etiketten.`
     : 'Sikre varer er dem, et menneske har bekræftet mod emballagen. Læs altid etiketten.');
@@ -5242,7 +5242,12 @@ function malPersoner(){
 /* ---------- hvor kan varen købes? (0.77.0) ----------
    Kun til at handle efter, også fra mappen på papir. Siger aldrig noget om, hvorvidt den er sikker. */
 let BUTIK = null, butikHentet = null;
-const butikValg = (valgt, ingen) => `<option value="">${ingen}</option>` + BUTIK.butikker.map(b => `<option${b === valgt ? ' selected' : ''}>${esc(b)}</option>`).join('');
+// Samme som KAEDER og viser() i app/butikker.py: kædens egne varer kan købes i alle dens butikker.
+const KAEDER = {"Coop": ["365discount", "SuperBrugsen", "Kvickly"], "Salling": ["Netto", "føtex", "Bilka"]};
+const kaedeAf = b => Object.keys(KAEDER).find(k => KAEDER[k].includes(b));
+const butikViser = b => [b, ...(KAEDER[b] || []), kaedeAf(b)].filter(Boolean);
+// En kæde er ikke et sted, man står. Er den valgt før, bliver den stående.
+const butikValg = (valgt, ingen) => `<option value="">${ingen}</option>` + BUTIK.butikker.filter(b => !KAEDER[b] || b === valgt).map(b => `<option${b === valgt ? ' selected' : ''}>${esc(b)}</option>`).join('');
 // Står hun i en butik, viser »Find vare« det, der er dér (0.78.0). Kun når butikken SKIFTER: har hun selv valgt
 // »Alle butikker« bagefter, bliver det stående. Slutter den, er listen hel igen.
 let butikFulgt = null, butikTil = 0;

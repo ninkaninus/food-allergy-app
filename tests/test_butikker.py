@@ -23,7 +23,7 @@ def _paa(c, ean=EAN):
     (None, "REMA 1OOO", {"REMA 1000"}), (None, "remad 1000 g", set()), ("Änglamark", "", {"Coop"}), (None, "Coop Danmark A/S", {"Coop"}),
     (None, "Produceret af Opdigtet A/S,\nDanmark for Netto, netto.dk", {"Netto"}), (None, "Produceret i Danmark for:\nNetto, DK-4600 Køge", {"Netto"}),
     (None, "Deutschland für Netto ApS & Co. KG", {"Netto"}), (None, "NETTOVÆGT: 400 g\nNetto: 400 g\nNETTO 400 g", set()), (None, "vægt for netto 100 g", set()), (None, "400 g netto. De bedste", set()), (None, "400 g netto. DK-ØKO-100", set()), (None, "www.netto.dk", {"Netto"}), (None, "netto. dk", {"Netto"}),
-    (None, "Fremstillet for Coop af Opdigtet A/S", {"Coop"}), (None, "COOPERL ARC", set()), (None, "et budget på 100 kr", set()), ("Budget", "", {"føtex", "Bilka"}), (None, "", set()), ("", "First Price", {"MENY", "SPAR", "Min Købmand"}),
+    (None, "Fremstillet for Coop af Opdigtet A/S", {"Coop"}), (None, "COOPERL ARC", set()), (None, "et budget på 100 kr", set()), ("Budget", "", {"Salling"}), (None, "Produceret for Salling Group A/S", {"Salling"}), (None, "for føtex", {"føtex"}), (None, "Produceret for føtex og Bilka", {"føtex", "Bilka"}), (None, "for Bilka, føtex", {"føtex", "Bilka"}), (None, "", set()), ("", "First Price", {"MENY", "SPAR", "Min Købmand"}),
 ])
 def test_kaedens_eget_navn_paa_pakken(maerke, tekst, ud):
     assert b.paa_pakken(maerke, [tekst]) == ud and ud <= set(b.BUTIKKER)
@@ -134,6 +134,59 @@ def test_butikken_kan_soeges(hus, forsider, ren):  # noqa: F811
     c.post(f"/api/products/{NY}/butik", json={"butik": "SuperBrugsen"})
     assert soeg(q="ost")[0] == set() == soeg(q="rug")[0], "»ost« er ikke Helsekost, og »rug« er ikke SuperBrugsen"
     assert soeg(q="helse")[0] == {EAN} and soeg(q="brugsen")[0] == {NY} and soeg(q="rema 1000")[0] == {NY} == soeg(q="rema1000")[0]
+
+
+def test_kaedens_egne_varer_er_med_i_alle_dens_butikker(hus, forsider, ren):  # noqa: F811
+    c = hus["mor"]
+    c.post(f"/api/products/{EAN}/butik", json={"butik": "Coop"})
+    c.post(f"/api/products/{NY}/butik", json={"butik": "Netto"})
+    def soeg(**q):
+        d = c.get("/api/soeg", params={"allergens": M, "limit": 200, **q}).json()
+        return {v["ean"] for v in d["varer"]} & {EAN, NY}, {b["navn"]: b["antal"] for b in d["facetter"]["butik"]}
+    for b in ("SuperBrugsen", "Kvickly", "365discount", "Coop"):
+        ud, antal = soeg(butik=b)
+        assert ud == {EAN} and antal[b] == 1, b
+    assert soeg(q="kiks superbrugsen")[0] == {EAN} and soeg(butik="Netto")[0] == {NY} == soeg(butik="Salling")[0], "kæden viser alle sine butikker"
+    assert soeg(butik="føtex")[0] == set() and "føtex" not in soeg()[1], "Nettos egne varer er ikke i føtex"
+    c.post(f"/api/products/{EAN}/butik", json={"butik": "Salling"})
+    assert all(EAN in soeg(butik=b)[0] for b in ("Netto", "føtex", "Bilka"))
+
+
+def test_et_nej_til_en_butik_gaelder_ogsaa_naar_appen_siger_kaeden(hus, forsider, ren):  # noqa: F811
+    """I 0.78.0 stod der »føtex, Bilka« på Sallings egne varer, og føtex kunne tages af."""
+    c = hus["mor"]
+    with SessionLocal() as db:
+        foer, db.get(Product, EAN).brand = db.get(Product, EAN).brand, "Salling"
+        db.commit()
+    def soeg(**q):
+        return EAN in {v["ean"] for v in c.get("/api/soeg", params={"allergens": M, "limit": 200, **q}).json()["varer"]}
+    def saet(butik, med):
+        return c.post(f"/api/products/{EAN}/butik", json={"butik": butik, "med": med}).json()["butikker"]
+    try:
+        assert saet("føtex", False) == ["Netto", "Bilka"]
+        assert not soeg(butik="føtex") and not soeg(q="kiks føtex") and soeg(butik="Bilka") and soeg(butik="Salling")
+        assert saet("Salling", True) == ["Salling"] and soeg(butik="føtex"), "hele kæden er valgt bagefter"
+        assert saet("Salling", False) == [] and not soeg(butik="Netto")
+    finally:
+        with SessionLocal() as db:
+            db.get(Product, EAN).brand = foer
+            db.commit()
+
+
+def test_paa_papiret_staar_butikkerne_og_ikke_kaeden(hus, forsider, ren):  # noqa: F811
+    assert b.paa_papir(["Coop", "Lidl"]) == ["365discount", "SuperBrugsen", "Kvickly", "Lidl"] and b.paa_papir([]) == []
+    _svar(hus["mor"], **{M: "free"})
+    hus["mor"].post(f"/api/products/{EAN}/butik", json={"butik": "Salling"})
+    assert next(v for v in _mappe(hus["mor"])[1]["varer"] if v["ean"] == EAN)["butikker"] == ["Netto", "føtex", "Bilka"]
+
+
+def test_begge_sider_har_de_samme_kaeder():
+    import json
+    import re
+    from pathlib import Path
+    side = (Path(m.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+    assert json.loads(re.search(r"const KAEDER = (\{.*?\});", side)[1]) == {k: list(v) for k, v in b.KAEDER.items()}
+    assert {x for k, v in b.KAEDER.items() for x in (k, *v)} <= set(b.BUTIKKER)
 
 
 def test_slettes_varen_er_butikken_ogsaa_vaek(hus, ren):  # noqa: F811
