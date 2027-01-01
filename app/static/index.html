@@ -165,6 +165,8 @@ input[type=radio],input[type=checkbox]{width:auto;margin:0 6px 0 0}
 .decl .body{font-family:"JetBrains Mono",monospace;font-size:13.5px;line-height:1.85;
   word-break:break-word}
 mark{background:none;padding:0 1px}
+mark.hul{background:var(--caution);color:var(--paper);font-weight:700;padding:1px 5px;border-radius:3px;white-space:nowrap}
+#tekstVaerktoej{padding:8px 0 0}#tekstVaerktoej .btn{padding:11px 8px;font-size:14px;flex:1 1 40%}
 mark.contains{color:var(--unsafe);font-weight:700;text-decoration:underline;
   text-decoration-thickness:2px;box-shadow:inset 0 -.42em 0 rgba(194,37,27,.16)}
 mark.trace_risk{color:var(--caution);font-weight:700;text-decoration:underline;
@@ -580,6 +582,7 @@ footer a{color:var(--muted)}
       <div id="listeVis" hidden>
         <div id="listeTekst" tabindex="0" role="region" aria-label="Ingredienser, som appen læste dem"></div>
         <button class="link" type="button" id="listeMere" hidden>Vis det hele</button>
+        <button class="link" type="button" id="hulGaa" hidden>Skriv den linje, der mangler</button>
       </div>
       <!-- Om netop den her frugt, ikke hjælp: derfor over svarene. Skifter ikke, mens panelet er åbent. -->
       <p class="warn" id="foelgesNote" style="margin:10px 0 0" hidden></p>
@@ -606,10 +609,12 @@ footer a{color:var(--muted)}
       <details id="tekstBoks">
         <summary>Ret teksten</summary>
         <textarea id="declEdit" placeholder="Ingredienser: …" aria-label="Ingrediensliste"></textarea>
-        <div class="acts" id="tekstVaerktoej" style="padding:8px 0 0;flex-wrap:nowrap" hidden>
-          <button class="btn ghost" id="klipHer" type="button" style="padding:11px 8px;font-size:14px">Slet resten af teksten</button>
-          <button class="btn ghost" id="visHele" type="button" style="padding:11px 8px;font-size:14px">Vis hele teksten</button>
+        <div class="acts" id="tekstVaerktoej" hidden>
+          <button class="btn ghost" id="klipFoer" type="button">Slet alt før markøren</button>
+          <button class="btn ghost" id="klipHer" type="button">Slet alt efter markøren</button>
+          <button class="btn ghost" id="visHele" type="button">Vis hele teksten</button>
         </div>
+        <p class="hint" id="klipHint" role="status" hidden></p>
       </details>
     </section>
 
@@ -1569,6 +1574,8 @@ async function lookup(code){
       'Ikke logget ind — varen kommer ikke på jeres liste over varer, der mangler svar.';
 }
 
+// En linje på pakken, appen så, men ikke kunne læse. Samme tegn som HUL i app/ocr.py.
+const HUL = '[???]';
 function highlight(text, rows){
   if(!text) return '<span class="none">Ingen ingrediensliste registreret.</span>';
   const spans = [];
@@ -1583,7 +1590,7 @@ function highlight(text, rows){
         + esc(text.slice(s.start, s.end)) + '</mark>';
     cur = s.end;
   }
-  return out + esc(text.slice(cur));
+  return (out + esc(text.slice(cur))).replaceAll(HUL, '<mark class="hul">en linje mangler her</mark>');
 }
 
 // Hvad "Sikker" faktisk betyder — sagt med navns nævnelse. En fremmed,
@@ -2245,7 +2252,7 @@ let skjultSiden = 0;
    hun trykker, når hun kommer tilbage, og hvert femte minut. Er der en ny version (eller en, der er
    rullet tilbage), hentes siden forfra, men KUN når intet kan gå tabt: se optagetAf(). Hun lander,
    hvor hun var. */
-const SIDE_VERSION = '0.74.0';          // skal være den i app/version.py; tests/test_version.py holder øje
+const SIDE_VERSION = '0.75.0';          // skal være den i app/version.py; tests/test_version.py holder øje
 const IGEN = 'allergiscan.igen', PROEVET = 'allergiscan.opdateret-til';
 let nyVersion = null, versionKl = 0, svarKl = 0, sidsteTryk = 0, fotoKl = 0, opdaterUr = null;
 const lagret = {hent(n){ try { return JSON.parse(sessionStorage.getItem(n)); } catch { return null; } },
@@ -3226,7 +3233,7 @@ async function hjaelperSvar(ean, fotoId){
   const andet = (d.aeldre?.naevner || []).filter(s => effektivAllergener().includes(s) && !mine.some(a => a.slug === s && a.state === 'contains'));
   const navne = f => mine.filter(f).map(a => esc(a.name)).join(', ');
   const roed = navne(a => a.state === 'contains'), gul = navne(a => a.state !== 'contains' && (a.state === 'trace_risk' || a.uden_for));
-  const daarlig = !d.ok || (d.engine && d.engine !== 'rapidocr') || !(d.text || '').trim() || d.found_section === false || (typeof d.confidence === 'number' && d.confidence < 65);
+  const daarlig = !d.ok || d.huller > 0 || (d.engine && d.engine !== 'rapidocr') || !(d.text || '').trim() || d.found_section === false || (typeof d.confidence === 'number' && d.confidence < 65);
   const linjer = [];
   if(roed) linjer.push(`<b>Appen læste: ${roed}.</b> Giv den ikke til barnet, før familien har svaret.`);
   if(gul) linjer.push(`<b>Spor eller usikkert: ${gul}.</b> Vent på svar fra familien.`);
@@ -3361,7 +3368,8 @@ async function brugLaesning(hent, gaelder, roert = () => false, kilde = '', foto
   daarligt = usikker || reserve || !(d.text || '').trim() || d.found_section === false;
   andreVenter = gl.venter ? ANDRE_VENTER : '';
   spaerSamling(usikker || reserve || !(d.text || '').trim() ? IKKE_LAEST
-    : d.found_section === false ? INGEN_LISTE : '');
+    : d.found_section === false ? INGEN_LISTE
+    : d.huller && !beholdt ? HUL_GRUND : '');
   const staar = JSON.parse($('#confirmChips').dataset.state || '{}'), gaelderEndnu = a => staar[a.slug] === 'free' && svaretMedBilledet(a, fotoId);
   const sporNavne = (d.allergens || []).filter(a => a.state === 'trace_risk' && !gaelderEndnu(a)
     && effektivAllergener().includes(a.slug)).map(a => esc(a.name));
@@ -3369,6 +3377,10 @@ async function brugLaesning(hent, gaelder, roert = () => false, kilde = '', foto
   if(beholdt) linjer.push('Teksten herunder er den, der stod i forvejen. »Vis hele teksten« henter billedets.');
   if(usikker) linjer.push(`Læsningen er usikker (${Math.round(d.confidence)} %). `
     + `Tag gerne et nyt billede tættere på, uden genskin.`);
+  if(d.huller) linjer.push(beholdt && !harHul()
+    ? '<b>Der er en linje på billedet, appen ikke kunne læse.</b> Se, om den står i teksten herunder.'
+    : harHul() ? `<b>${d.huller === 1 ? 'En linje' : d.huller + ' linjer'} i ingredienserne kunne appen ikke læse.</b> Se på pakken, hvad der står, dér hvor den mangler.`
+    : '<b>Der er en linje i ingredienserne, appen ikke kunne læse.</b> Hold teksten op mod pakken.');
   // Er det besvaret, nævnes det, men der spørges ikke igen.
   const svaretPaa = (d.allergens || []).filter(a => effektivAllergener().includes(a.slug) && gaelderEndnu(a)).map(a => { const ord = a.uden_for || a.evidence?.[0]?.excerpt; return esc(a.name) + (ord ? ` (»${esc(ord.trim())}«)` : ''); }), ellers = svaretPaa.length ? ' ellers' : '';
   if(svaretPaa.length) linjer.push(`${svaretPaa.join(', ')}: billedet nævner noget, der kan skjule det, og I har svaret »fri«, efter billedet blev taget. Det svar gælder stadig.`);
@@ -3446,17 +3458,39 @@ $('#declEdit').addEventListener('input', tilpasTekst);
 
 // To håndtag, når automatikken rammer forkert. Begge er hurtige med
 // tommelfingeren i en butik: klip resten væk, eller hent alt tilbage.
-$('#klipHer').onclick = () => {
-  const t = $('#declEdit');
-  const i = t.selectionEnd;      // et markeret ord bliver stående; det er EFTER, der slettes
-  if(i <= 0) return;
+const klip = foer => {
+  const t = $('#declEdit'), hele = t.value;
+  // Et markeret ord bliver stående: det er det FØR eller EFTER, der slettes.
+  const i = foer ? t.selectionStart : t.selectionEnd, vaek = foer ? hele.slice(0, i) : hele.slice(i), rest = foer ? hele.slice(i) : hele.slice(0, i);
+  // Har hun ikke sat markøren, står den i den ene ende. Så må ét tryk ikke slette det hele.
+  const intet = !vaek.trim() || !rest.trim();
+  $('#klipHint').hidden = !intet;
+  $('#klipHint').textContent = intet ? `Tryk først i teksten dér, hvor ${foer ? 'listen begynder' : 'listen slutter'}.` : '';
+  if(intet) return;
   // Det, teksten nævnte før klippet, og ikke nævner bagefter, blev klippet VÆK. Skrives
   // der noget i stedet, er det stadig ikke en rettelse. Er teksten lige rettet og ikke
   // tjekket endnu, gælder det alt.
   klippetVaek ??= new Set();
-  klippetTekst = (klippetTekst + ' ' + t.value.slice(i)).trim();
+  // Punktum imellem: to stykker, der aldrig stod sammen, må ikke blive til »fri for mælk«.
+  klippetTekst = [klippetTekst, vaek.trim()].filter(Boolean).join(' . ');
   for(const slug of naevnt.keys()) if((domOm(slug)?.state ?? 'nævnt') !== 'unknown') klippetVaek.add(slug);
-  t.value = t.value.slice(0, i).trim(); t.focus(); tekstRettet();
+  t.value = rest.trim(); t.focus();
+  t.selectionStart = t.selectionEnd = foer ? 0 : t.value.length;
+  if(HELE_TEKSTEN) $('#visHele').hidden = false;      // slettet for meget? Så kan det hentes igen
+  tilpasTekst();
+  tekstRettet();
+};
+$('#klipFoer').onclick = () => klip(true);
+$('#klipHer').onclick = () => klip(false);
+// Hen til det, der mangler, med mærket valgt: det, hun skriver, kommer i stedet for det.
+$('#hulGaa').onclick = () => {
+  const t = $('#declEdit'), i = t.value.indexOf(HUL);
+  if(i < 0) return;
+  $('#tekstBoks').open = true;
+  tilpasTekst();
+  t.focus();
+  t.setSelectionRange(i, i + HUL.length);
+  t.scrollIntoView({block: 'center'});
 };
 $('#visHele').onclick = () => {
   $('#declEdit').value = HELE_TEKSTEN;
@@ -3531,7 +3565,7 @@ function openConfirm(nytBillede = false){
   // Den læste tekst hører til den vare, der sidst blev fotograferet. Blev
   // den stående, satte »Vis hele teksten« forrige vares etiket ind i denne.
   HELE_TEKSTEN = '';
-  $('#tekstVaerktoej').hidden = true;
+  $('#tekstVaerktoej').hidden = $('#klipHint').hidden = true;
   $('#visHele').hidden = true;
   $('#confirmPanel').hidden = false;
   $('#forrigeVare').hidden = true; selvAabnet = 0;
@@ -3544,7 +3578,7 @@ function openConfirm(nytBillede = false){
   if(LAST?.ean) NAEVNT.set(LAST.ean, naevnt);
   aktivtFoto = tekstDom = null; laestTekst = klippetTekst = ''; klippetVaek = null; appRoed = new Set(); udenForHtml = '';
   daarligt = tjekker = tjekFejl = andreVenter = forslagSagt = false; fortrydSagt = ''; tjekNr++; clearTimeout(tjekTimer);
-  samleSpaerret = '';
+  samleSpaerret = (LAST?.product?.ingredients_text || '').includes(HUL) ? HUL_GRUND : '';
   fotoNyereEndSvar = false;
   panelRoert = true;      // kun kameraet åbner det urørt, se malScanIgen()
   $('#declEdit').value = LAST?.product?.ingredients_text || '';
@@ -3787,7 +3821,9 @@ const eneste = new Set();
 const ANDRE_VENTER = 'Varen har et andet billede af ingredienserne, der ikke er læst endnu. Åbn varen igen om lidt, eller svar på dem enkeltvis.';
 const IKKE_TJEKKET = 'Appen kunne ikke tjekke teksten. Svar på dem enkeltvis.';
 const feltTekst = () => $('#declEdit').value.trim();
-const ordI = t => t.toLowerCase().match(/[^\s,;.:()\[\]]+/g) || [];
+const harHul = () => feltTekst().includes(HUL);
+// Mærket er ikke et ord på pakken: at skrive linjen i stedet, eller tage det væk, er ikke at slette noget.
+const ordI = t => t.replaceAll(HUL, ' ').toLowerCase().match(/[^\s,;.:()\[\]]+/g) || [];
 /* Er noget taget UD af `foer`, eller er det kun rettet? Ordene lægges ved siden af
    hinanden (længste fælles række), og så ses der på hvert sted for sig: er der færre
    ord dér nu, er noget væk. At tælle dem samlet dur ikke. »Vis hele teksten« lægger
@@ -3938,6 +3974,7 @@ function malListeVis(){
   })})));
   if($('#listeTekst').innerHTML !== html) $('#listeTekst').innerHTML = html;
   $('#listeVis').style.top = ($('.bar').offsetHeight || 60) + 'px';
+  $('#hulGaa').hidden = !harHul();
   $('#listeMere').hidden = !boks.classList.contains('hele') && $('#listeTekst').scrollHeight <= $('#listeTekst').clientHeight + 4;
 }
 $('#listeMere').onclick = () => {
@@ -3964,6 +4001,7 @@ let samleSpaerret = '';
 const VENT = 'Vent, billedet bliver læst …';
 const IKKE_LAEST = 'Billedet kunne ikke læses sikkert. Ret teksten, tag et nyt billede, eller svar på dem enkeltvis.';
 // Målt på 332 fotos: sker for 5, og på dem var listen heller ikke læst rigtigt.
+const HUL_GRUND = 'Der mangler en linje i teksten. Skriv den, tag et nyt billede, eller svar på dem enkeltvis.';
 const INGEN_LISTE = 'Appen fandt ingen ingrediensliste på billedet. Er det den rigtige side? Ret teksten, tag et nyt billede, eller svar på dem enkeltvis.';
 // Er billedet nyere end svaret, står der gamle »fri« i panelet. Kan det nye billede
 // ikke læses, må ét tryk på »Gem« ikke gøre dem til et nyt svar.
@@ -3982,7 +4020,8 @@ function spaerSamling(grund){
 }
 function tekstRettet(){
   if(samleSpaerret === VENT) return;      // billedet er på vej; brugLaesning() tjekker bagefter
-  if(samleSpaerret) spaerSamling('');
+  const grund = harHul() ? HUL_GRUND : '';      // mangler linjen stadig, er låsen der stadig
+  if(samleSpaerret !== grund) spaerSamling(grund);
   tjekker = true;
   tjekNr++;                               // et svar på den forrige tekst gælder ikke mere
   visUafgjorte(JSON.parse($('#confirmChips').dataset.state || '{}'));

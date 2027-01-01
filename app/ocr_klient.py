@@ -19,6 +19,7 @@ import json
 import math
 import os
 import queue
+import re
 import threading
 import time
 from functools import lru_cache
@@ -26,7 +27,7 @@ from pathlib import Path
 
 import httpx
 
-from .ocr import efterbehandl, read_declaration
+from .ocr import HUL, efterbehandl, read_declaration
 
 OCR_URL = os.getenv("OCR_URL", "http://ocr:8000")
 OCR_TIMEOUT = float(os.getenv("OCR_TIMEOUT", "30"))
@@ -34,7 +35,7 @@ OCR_TIMEOUT = float(os.getenv("OCR_TIMEOUT", "30"))
 
 # Hvilken læser en gemt læsning kom fra: fingeraftrykket af ocr_service/. Ændres
 # den, læses billederne igen. tests/test_laesning.py siger til, hvis det glemmes.
-LAESER = "73ee390d3e2a"
+LAESER = "8833601c835c"
 
 # De seneste læsninger, til /api/diagnostik: hvor blev tiden af? Kun i
 # hukommelsen, og uden hvilken vare det var.
@@ -161,32 +162,70 @@ def _med_mere(svar: dict) -> dict:
         # For sig: »kan indeholde spor af« og fejllæste ord findes kun, når den dømmes som sin egen tekst.
         ud["mere"] = efterbehandl(mere, 0.0)["text"]
         ud["raw"] += "\n\n" + efterbehandl(mere, 0.0)["raw"]
+    return _med_huller(ud, svar)
+
+
+def _uden_hul(tekst: str) -> str:
+    return re.sub(r"\s+", "", tekst.replace(HUL, ""))
+
+
+def _med_huller(ud: dict, svar: dict) -> dict:
+    """
+    Sætter HUL dér i teksten, hvor læseren så en linje, den ikke kunne læse. `huller` er, hvor
+    mange der er i ingredienslisten; dem i opskriften eller adressen er ligegyldige.
+
+    Mærket må aldrig ændre, hvad der bliver klippet ud. Gør det det, bliver teksten, som den var,
+    og så siges det kun, AT der mangler en linje. Teksten uden mærker dømmes også, se _med_mere().
+    """
+    linjer, hvor = svar["text"].split("\n"), svar.get("huller")
+    hvor = sorted({i for i in hvor if type(i) is int and 0 <= i <= len(linjer)}) if isinstance(hvor, list) else []
+    ud["huller"] = 0
+    if not hvor:
+        return ud
+    for i in reversed(hvor):
+        linjer.insert(i, HUL)
+    med = efterbehandl("\n".join(linjer), ud["confidence"])
+    if _uden_hul(med["text"]) != _uden_hul(ud["text"]):
+        ud["huller"] = len(hvor)
+        return ud
+    ud["huller"] = med["text"].count(HUL)
+    if ud["huller"]:
+        ud["mere"] = "\n".join(t for t in (ud.get("mere"), ud["text"]) if t)
+        ud["text"] = med["text"]
+    if _uden_hul(med["raw"]) == _uden_hul(efterbehandl(svar["text"], 0.0)["raw"]):
+        ud["raw"] = med["raw"] + ud["raw"][len(efterbehandl(svar["text"], 0.0)["raw"]):]
     return ud
 
 
 @lru_cache(maxsize=5000)
-def _husket_tekst(fil: Path, skrevet: int) -> str | None:
-    """`skrevet`: læses billedet igen, er filen en anden."""
+def _husket_tekst(fil: Path, skrevet: int) -> tuple[str | None, bool]:
+    """(teksten, er den fra den læser, vi har nu). `skrevet`: læses billedet igen, er filen en anden."""
     try:
         d = json.loads(fil.read_text(encoding="utf-8"))
-        return _med_mere(d["svar"])["text"] if d["laeser"] == LAESER and d["svar"].get("text") else None
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+        return (_med_mere(d["svar"])["text"] if d["svar"].get("text") else None), d["laeser"] == LAESER
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None, False
 
 
 def gemt_tekst(foto: Path) -> str | None:
     """
     Kun ingredienslisten fra et gemt billede, husket: en liste spørger om hvert billede for hvert allergen, og
     udklippet koster 6 ms hver gang. Der ventes aldrig; er det ikke læst, er det bestilt.
+
+    Er læseren skiftet, læses billedet igen, men til da gælder den GAMLE læsning. Ellers blev hver vare, der er gul,
+    fordi et nyt billede nævner noget, grøn igen ved en opdatering, til køen nåede den.
     """
     fil = laest_fil(foto)
+    gammel = None
     try:
-        if (tekst := _husket_tekst(fil, fil.stat().st_mtime_ns)) is not None:
+        tekst, gaelder = _husket_tekst(fil, fil.stat().st_mtime_ns)
+        if gaelder and tekst is not None:
             return tekst
+        gammel = None if gaelder else tekst
     except OSError:
         pass
     hvad, d = gemt_laesning(foto)
-    return d.get("text") if hvad == "læst" else None
+    return d.get("text") if hvad == "læst" else gammel
 
 
 def laes_foto(foto: Path) -> dict:

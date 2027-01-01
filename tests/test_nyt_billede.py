@@ -171,3 +171,12 @@ def test_udklippet_laves_en_gang_pr_billede(monkeypatch, tmp_path):
     import os
     os.utime(fil, ns=(1, 1))
     assert ocr_klient.gemt_tekst(foto) == "Majs", "læst igen"
+
+
+def test_en_ny_laeser_goer_ikke_en_gul_vare_groen_igen(monkeypatch, tmp_path):
+    """Skifter læseren, skal hvert billede læses igen. Til da gælder den gamle læsning, og der er bestilt en ny."""
+    import json
+    bestilt, foto = [], tmp_path / "b.jpg"
+    monkeypatch.setattr(ocr_klient, "forlaes", lambda f, prio=0: bestilt.append(f))
+    ocr_klient.laest_fil(foto).write_text(json.dumps({"laeser": "en-gammel", "svar": {"text": "Ingredienser: majs, mælk", "confidence": 95}}))
+    assert "mælk" in (ocr_klient.gemt_tekst(foto) or "") and bestilt == [foto]

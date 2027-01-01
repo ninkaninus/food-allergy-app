@@ -58,7 +58,7 @@ from .db import DATA_DIR, RULES, SessionLocal, default_household, get_session, i
 from .matcher import Basis, State, aggregate, fold, ingredients_hash, normalize
 from .frugt import EGNE_FRA, foelges_med
 from .grupper import ANDET, GRUPPER, gaet_navn, gruppe, slags
-from .ocr import BILLEDTYPER, billedplads
+from .ocr import BILLEDTYPER, HUL, billedplads
 from .stortnavn import er_navn_paa_mad, stort_navn
 from .navneforslag import forslag as navneforslag, fra_etiket, samlet as samlet_navn
 from .soegeord import OGSAA
@@ -2005,6 +2005,8 @@ def _kan_samles(db: Session, hh_id: int, p: Product, domme: dict, slugs: list[st
             return None
     else:
         tekst = p.ingredients_text or ""
+        if HUL in tekst:            # der mangler en linje i listen, se ocr.py
+            return None
         if len(re.findall(r"[^\W\d_]{3,}", tekst)) < 2 or (KRAEV_FORSIDE and not any(f.slags == "front" for f in fotos)):
             return None
         tekster += [tekst, p.off_liste or ""]
@@ -2021,7 +2023,7 @@ def _kan_samles(db: Session, hh_id: int, p: Product, domme: dict, slugs: list[st
                 continue
             hvad, laest = gemt_laesning(mappe / f.fil)
             # Samme krav, som før der foreslås »fri« ved et enkelt billede.
-            if hvad != "læst" or laest.get("confidence", 0) < SVAERT or laest.get("found_section") is False:
+            if hvad != "læst" or laest.get("confidence", 0) < SVAERT or laest.get("found_section") is False or laest.get("huller"):
                 return None
             tekster += [laest.get("text") or "", laest.get("mere") or "", laest.get("raw") or ""]
     rows, _, _, _ = _verdict_rows(db, hh_id, p, mangler, domme, valg)
@@ -4616,7 +4618,7 @@ def _aeldre_naevner(stier: list[Path], valg: dict[str, str]) -> dict:
             # Samme krav som til det nyeste billede (`daarligt` i index.html): en
             # læsning, ingen kan stole på, må ikke tælle som »intet nævnt«.
             ulaeselige += (d.get("confidence", 0) < 65 or not (d.get("text") or "").strip()
-                           or d.get("found_section") is False)
+                           or d.get("found_section") is False or bool(d.get("huller")))
     return {"naevner": sorted(naevner), "venter": venter, "ulaeselige": ulaeselige}
 
 

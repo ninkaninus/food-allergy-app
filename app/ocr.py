@@ -524,6 +524,11 @@ def clean(text: str) -> str:
     return t.strip()
 
 
+# Her står en linje på pakken, som læseren så, men ikke kunne læse (0.75.0). Uden bogstaver, så
+# ingen regel kan tage det for en ingrediens: »mangler« lignede »mandler«. Samme tegn som HUL i index.html.
+HUL = "[???]"
+
+
 def read_declaration(data: bytes, lang: str = "dan+eng") -> dict:
     """Se _laes_deklaration(). Venter på en plads: læseren pakker billedet helt ud."""
     try:

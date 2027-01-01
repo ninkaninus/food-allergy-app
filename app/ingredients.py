@@ -101,6 +101,8 @@ def index_product(
     ingredients_text: str | None,
 ) -> int:
     """Genopbygger indekset for én vare. Idempotent."""
+    from .ocr import HUL
+    ingredients_text = ingredients_text and ingredients_text.replace(HUL, " ")     # ikke en ingrediens, der hedder »???«
     db.query(ProductIngredient).filter(ProductIngredient.product_ean == ean).delete()
 
     rows: list[dict] = []

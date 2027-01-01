@@ -131,6 +131,8 @@ def test_uenighed_og_manglende_forside(klar, monkeypatch):
     ({"text": LISTE, "confidence": 95}, False, True), ({"text": LISTE + ", kiwi", "confidence": 95}, False, False),
     ({"text": LISTE, "mere": "spor af kiwi", "confidence": 95}, False, False), ({"text": "", "confidence": 0}, False, False),
     (None, False, False), ({"text": LISTE, "confidence": 95}, True, False),
+    # Der er en linje, læseren ikke kunne læse: den kan være den, der nævner kiwi.
+    ({"text": LISTE, "confidence": 95, "huller": [1]}, False, False),
     # Læst, men ikke så nogen kan stole på det: så er »intet nævnt« ikke noget værd.
     ({"text": LISTE, "confidence": 70}, False, False), ({"text": "Bedst før 12.12, opbevares tørt", "confidence": 97}, False, False),
 ])

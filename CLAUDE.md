@@ -234,6 +234,7 @@ på en låst række i Postgres, står hele appen stille. `tests/test_drift.py` h
 **Se det på en skærm, i hver rolle:** `scripts/proeveapp.sh` starter en prøvekopi på
 `127.0.0.1:8431` med opdigtede varer og tre brugere (administrator, forælder,
 dagplejer), og skriver deres adgangskoder. `scripts/proeveapp.sh stop` sletter den.
+Skal billeder læses, så byg læseren først (`docker build -f Dockerfile.ocr -t allergiscan-ocr:local .`).
 Brug den til alt, der kræver login. I driften har en kodesession INTET login og skal
 ikke have det: den har familiens data. Mangler du at vide noget derfra, så spørg.
 

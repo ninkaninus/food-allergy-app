@@ -60,6 +60,8 @@ SCENER = {
     "halvt_svar_foer_billedet_er_laest": "et halvt svar udfylder alt, og billedet bliver aldrig læst",
     "halvt_svar_og_billedet": "et halvt »fri« skjuler det, billedet nævner",
     "halvt_svar_skrevet": "en liste skrevet med hånden er væk, når appen har været lukket",
+    "en_linje_mangler": "en linje, appen ikke kunne læse, er væk uden et ord, og der foreslås »fri«",
+    "slet_foer_og_efter": "ét tryk sletter hele listen, eller det slettede kan ikke hentes igen",
     "b1_logud": "en grøn SIKKER bliver stående, efter hun logger ud og sættet bliver tomt",
     "b1_chip": "en dom fra det gamle sæt bliver stående, når et allergen slås til",
     "b2_gammel_noegle": "det gamle localStorage-sæt (alle 17) gælder stadig, så appen aldrig spørger",

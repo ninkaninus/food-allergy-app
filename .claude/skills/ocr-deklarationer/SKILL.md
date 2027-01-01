@@ -307,6 +307,18 @@ så PIL ikke blokerer event-loopet).
   for den læser, der lavede den (`LAESER`, fingeraftryk af `ocr_service/`).
 - Filerne ligger under `DATA_DIR/billeder`, ikke som blobs i databasen.
 
+## En linje, læseren så, men ikke kunne læse (0.75.0)
+
+RapidOCR smider en linje under 50 % væk uden et ord, og gennemsnittet siger stadig 92 %. Derfor:
+
+- `_laes_igen()` læser linjer under 85 % igen med over- og underkanten klippet af (14, 22 og 30 %):
+  på en skæv eller buet etiket rummer udsnittet lidt af naboerne. Andre farver eller en anden
+  formindskelse hjalp ikke. Målt på 192 fotos: intet rigtigt fund tabt, to falske væk.
+- Kan den stadig ikke læses, står dens plads i `huller` (numre på linjer i `text`). Selve `text`
+  er uændret. `_med_huller()` i `ocr_klient.py` sætter `HUL` (`[???]`) ind, men kun når udklippet
+  bliver det samme, og teksten uden mærke dømmes stadig (`mere`).
+- Så længe `HUL` står i teksten, foreslås der ikke »fri«, og varen kan ikke svares i flok.
+
 ## Målte tal (rapidocr mod Tesseract, 40 af familiens egne butiksfotos)
 
 - **2,8×** så mange rigtige danske ord

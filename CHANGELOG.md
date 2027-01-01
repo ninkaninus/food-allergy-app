@@ -3,6 +3,15 @@
 Skrevet til dem, der bruger appen — ikke til dem, der læser commits.
 Nyeste øverst. Vises i appen via »Nyheder« i bunden.
 
+## 0.75.0 — 1. januar 2027
+
+- **En linje, appen ikke kan læse, bliver ikke længere bare væk.** Før sprang den linjen over uden at sige det.
+  Nu læser den linjen en gang til, tættere på, og det lykkes tit, også på buede glas og skæve billeder.
+- **Lykkes det ikke, står der »en linje mangler her«** dér, hvor den mangler. Tryk »Skriv den linje, der mangler«,
+  og skriv den af fra pakken. Appen foreslår ikke »fri«, så længe der mangler en linje.
+- **Teksten er lettere at rette.** Sæt markøren i teksten, og tryk »Slet alt før markøren« eller »Slet alt efter
+  markøren«. Slettede du for meget, henter »Vis hele teksten« det igen.
+
 ## 0.74.0 — 1. januar 2027
 
 - **En grøn vare bliver gul, når et nyere billede nævner noget, barnet ikke tåler.** Den bliver grøn igen,

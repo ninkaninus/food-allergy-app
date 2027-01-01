@@ -17,5 +17,6 @@ def test_proevedata_naegter_uden_for_proevekopien():
 def test_kopien_er_kun_til_computeren_selv_og_husker_intet():
     sh = (ROD / "scripts/proeveapp.sh").read_text(encoding="utf-8")
     assert '-p "127.0.0.1:$PORT:8000"' in sh and "--tmpfs /data" in sh and "DATABASE_URL" not in sh
+    assert '--network "container:$NAVN"' in sh and "--host 127.0.0.1 --port 8001" in sh and sh.count(" -p ") == 1, "læseren er kun til kopien"
     data = (ROD / "scripts/proevedata.py").read_text(encoding="utf-8")
     assert "secrets.token_urlsafe" in data, "ingen faste adgangskoder i et offentligt repo"

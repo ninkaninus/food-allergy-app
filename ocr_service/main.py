@@ -404,6 +404,107 @@ def _tegn(udsnit, kun):
     return r
 
 
+IGEN_UNDER = 0.85       # en linje, der er læst dårligere end det, prøves en gang til
+IGEN_MINDST = 0.85      # og kun en sikker læsning får lov at afløse den første
+IGEN_HOEJST = 24       # linjer. Flere usikre end det er et dårligt billede, og appen venter højst 30 sekunder
+IGEN_TID = 4.0          # sekunder pr. gang, og slet ikke efter IGEN_SENEST fra billedet kom. Et stort, sløret eller
+IGEN_SENEST = 15.0      # stribet billede tog ellers 43 sekunder i stedet for 10, og så går appen til reservelæseren
+_kom = 0.0              # hvornår billedet kom (time.monotonic), se ocr(). Kalderen holder låsen
+TAG_AF = (0.22, 0.14, 0.30)   # så meget klippes der af linjens over- og underkant. 0,22 klarer næsten alle
+HUL = "\x00hul"         # en linje, der er set, men ikke kan læses. Forlader aldrig denne fil
+
+
+def _laes_igen(eng, udsnit, rec, kun=None) -> None:
+    """
+    En linje, RapidOCR er usikker på (under `text_score`), smider den væk uden et ord. Målt på
+    et glas marmelade: »20 % stikkelsbær, 10 % vand, koncentreret« var væk, midt i listen, og
+    svaret var alligevel 92 % sikkert (0.75.0). På en skæv eller buet etiket rummer linjens
+    udsnit også lidt af naboerne, og det er dét, der driller: klippet smallere læses den.
+
+    De usikre læses derfor igen, smallere. Målt på 192 fotos: »etika m y   t  ( APA)« blev til
+    »etikka, … (sisältää SINAPPIA)«, altså sennep, og 0,49 til 0,98. En linje, der stadig ikke
+    kan læses, bliver til HUL, så det kan siges, HVOR der mangler noget. På de 192 gik intet
+    rigtigt fund tabt, og to falske forsvandt (»Crawn« lignede rejer).
+    """
+    if rec.txts is None or len(rec.txts) != len(udsnit):
+        return
+    txts, scores = list(rec.txts), [float(s) for s in rec.scores]
+    usikre = [i for i, u in enumerate(udsnit)
+              if (kun is None or i in kun) and scores[i] < IGEN_UNDER and u.shape[1] >= 3 * u.shape[0]]
+    bedst: dict[int, tuple[float, str]] = {}
+    proev = sorted(usikre, key=lambda i: -udsnit[i].shape[1])[:IGEN_HOEJST]
+    til = min(time.monotonic() + IGEN_TID, _kom + IGEN_SENEST if _kom else math.inf)
+    for af in TAG_AF:
+        proev = [i for i in proev if bedst.get(i, (0.0, ""))[0] < IGEN_MINDST and int(udsnit[i].shape[0] * af)]
+        if not proev:
+            break
+        for k in range(0, len(proev), 6):       # lidt ad gangen, så der kan holdes op
+            if time.monotonic() > til:
+                break
+            nu = proev[k:k + 6]
+            smalle = [udsnit[i][int(udsnit[i].shape[0] * af):udsnit[i].shape[0] - int(udsnit[i].shape[0] * af)] for i in nu]
+            ny = eng.recognize_txt(smalle)
+            for i, t, s in zip(nu, ny.txts, ny.scores):
+                if t.strip() and float(s) > bedst.get(i, (0.0, ""))[0]:
+                    bedst[i] = (float(s), t)
+    for i in usikre:
+        s, t = bedst.get(i, (0.0, ""))
+        if s >= IGEN_MINDST:
+            txts[i], scores[i] = t, s
+        elif scores[i] < eng.text_score or not txts[i].strip():
+            txts[i], scores[i] = HUL, 1.0       # 1.0: så beholder RapidOCR boksen, og den regnes om
+    rec.txts, rec.scores = tuple(txts), tuple(scores)
+
+
+def _uden_huller(res, vendt):
+    """Tager HUL ud igen. Boksene ligger i `res.huller`, så intet andet skal kende til dem."""
+    txts = list(res.txts or ())
+    res.huller = [[(float(x), float(y)) for x, y in b] for b, t in zip(res.boxes, txts) if t == HUL] if HUL in txts else []
+    if res.huller:
+        med = [i for i, t in enumerate(txts) if t != HUL]
+        if vendt is not None and len(vendt) == len(txts):
+            vendt = [vendt[i] for i in med]
+        res.boxes = res.boxes[med] if hasattr(res.boxes, "shape") else [res.boxes[i] for i in med]
+        res.txts, res.scores = tuple(txts[i] for i in med), tuple(res.scores[i] for i in med)
+    return res, vendt
+
+
+def huller(res, vendt, drejet: int) -> list[int]:
+    """
+    Foran hvilke linjer i laeseorden() mangler der en? Kun huller, der ligger i teksten: lige
+    over eller under en læst linje, og på højde med den. Resten er streger og mønster på pakken.
+    """
+    bokse = [[(float(x), float(y)) for x, y in b] for b in (res.boxes if res.txts else ())]
+
+    def maal_(b):
+        xs, ys = [p[0] for p in b], [p[1] for p in b]
+        return min(xs), max(xs), (min(ys) + max(ys)) / 2, math.dist(b[0], b[3]), _midte(b)
+
+    alle = [maal_(b) for b in bokse]
+    ud_bokse = []
+    for h in getattr(res, "huller", None) or ():
+        x0, x1, y, hoej, midte = maal_(h)
+        if any(_i_firkant(midte, b) for b in bokse) or x1 - x0 < 5 * hoej:
+            continue
+        if any(0.6 < hoej / (k[3] or 1) < 1.8 and abs(k[2] - y) < 2.2 * max(hoej, k[3])
+               and min(x1, k[1]) - max(x0, k[0]) > 0.5 * (x1 - x0) for k in alle):
+            ud_bokse.append(h)
+    if not ud_bokse:
+        return []
+    # Rækkefølgen findes med hullerne i, men TEKSTEN er den samme som uden: et hul må ikke flytte en linje.
+    n = len(bokse)
+    uden = laeseorden(bokse, [str(i) for i in range(n)], vendt, drejet)
+    med = laeseorden(bokse + ud_bokse, [str(i) for i in range(n + len(ud_bokse))],
+                     None if vendt is None else [*vendt, *[("0", 0.0)] * len(ud_bokse)], drejet)
+    plads = {t: i for i, t in enumerate(uden)}
+    ud = []
+    for i, t in enumerate(med):
+        if int(t) >= n:
+            foer = next((x for x in reversed(med[:i]) if int(x) < n), None)
+            ud.append(0 if foer is None else plads[foer] + 1)
+    return sorted(ud)
+
+
 def _genkend(fundet, kun=None):
     """
     Anden halvdel: tegnene. Returnerer RapidOCR's resultat og klassifikatorens
@@ -413,6 +514,10 @@ def _genkend(fundet, kun=None):
     ori, op, det, cls, rec, udsnit = fundet
     if cls.img_list is not None:                # None: detektoren fandt ingenting
         rec = eng.recognize_txt(cls.img_list) if kun is None else _tegn(cls.img_list, kun)
+        try:
+            _laes_igen(eng, cls.img_list, rec, kun)
+        except Exception as e:      # den første læsning gælder stadig
+            print(f"de usikre linjer blev ikke læst igen: {type(e).__name__}", flush=True)
     vendt = None
     if rec.txts is not None and cls.cls_res is not None and len(cls.cls_res) == len(rec.txts):
         # build_final_output() smider tomme og usikre linjer væk; de samme
@@ -422,7 +527,7 @@ def _genkend(fundet, kun=None):
     res = eng.build_final_output(ori, _kopi(det), cls, rec, udsnit, op)
     if vendt is not None and len(vendt) != len(res.txts or ()):
         vendt = None
-    return res, vendt
+    return _uden_huller(res, vendt)
 
 
 def _i_firkant(punkt, boks) -> bool:
@@ -480,8 +585,10 @@ def _flet(res, vendt, foer, drejet: int, stoerrelse):
     bokse = [[(float(x), float(y)) for x, y in b] for b in (res.boxes if res.txts else ())]
     tekster, scores = list(res.txts or ()), [float(s) for s in (res.scores or ())][:len(bokse)]
     svar = list(vendt) if vendt is not None and len(vendt) == len(bokse) else [("0", 0.0)] * len(bokse)
+    # Et hul i den oprejste er væk igen, hvis den første læsning har linjen: se huller().
+    huller_ = getattr(res, "huller", [])
     if foer is None or not foer.txts:
-        return types.SimpleNamespace(boxes=bokse, txts=tekster, scores=scores), svar
+        return types.SimpleNamespace(boxes=bokse, txts=tekster, scores=scores, huller=huller_), svar
 
     flyt = _flytter(drejet, stoerrelse)
     midter = [_midte(k) for k in bokse]
@@ -498,7 +605,7 @@ def _flet(res, vendt, foer, drejet: int, stoerrelse):
         tekster.append(tekst)
         scores.append(float(score))
         svar.append(("0", 0.0))
-    return types.SimpleNamespace(boxes=bokse, txts=tekster, scores=scores), svar
+    return types.SimpleNamespace(boxes=bokse, txts=tekster, scores=scores, huller=huller_), svar
 
 
 SENEST = 23.5       # sekunder. Appen venter højst 30 og går derefter til reservelæseren.
@@ -725,6 +832,8 @@ def ocr(image: UploadFile = File(...)):
     t0 = time.time()
     try:
         with _laas:         # én ad gangen; motoren tåler ikke to
+            global _kom
+            _kom = time.monotonic()
             res, vendt, drejet = laes_opret(img)
             naer = naerlaes(img, res, drejet, time.time() - t0) if res else None
     except Exception as e:
@@ -735,7 +844,7 @@ def ocr(image: UploadFile = File(...)):
                 "engine": "rapidocr", "sekunder": round(time.time() - t0, 2)}
 
     tekst, sikker, linjer = "\n".join(laeseorden(res.boxes, res.txts, vendt, drejet)), _sikker(res), len(res.txts)
-    mere = ""
+    mere, valgt = "", (res, vendt, drejet)
     if naer is not None:
         n, n_vendt, n_drejet = naer
         mere = "\n".join(laeseorden(n.boxes, n.txts, n_vendt, n_drejet))
@@ -743,10 +852,17 @@ def ocr(image: UploadFile = File(...)):
         if _sikker(n) > sikker and len(mere) >= 0.5 * len(tekst):
             # Færre linjer end før: så mangler der måske noget, og så er den ikke blevet sikrere.
             sikker = _sikker(n) if len(n.txts) >= linjer else sikker
-            tekst, mere, linjer = mere, tekst, len(n.txts)
+            tekst, mere, linjer, valgt = mere, tekst, len(n.txts), naer
+    try:
+        mangler = huller(*valgt)
+    except Exception as e:          # hellere teksten uden mærker end ingen tekst
+        print(f"hullerne kunne ikke placeres: {type(e).__name__}", flush=True)
+        mangler = []
     return {
         "ok": True,
         "mere": mere,
+        # Numre på de linjer i `text`, som der mangler en linje FORAN. Der står ikke noget i teksten.
+        "huller": mangler,
         "maal": maal(res, img.size[::-1] if drejet in (90, 270) else img.size),
         # Linjer adskilt med newline: appens sektionsudklip og oprydning
         # regner med linjeskift, præcis som Tesseracts output.

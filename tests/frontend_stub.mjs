@@ -270,7 +270,7 @@ globalThis.fetch = async (url, opt) => {
     await vent(cfg.ocrForsinkelse || 0);
     if(cfg.ocrNetFejl) throw new TypeError('net');
     if(cfg.ocrUlaest) return svar({ok: false, error: 'x', aeldre: cfg.aeldre});
-    return svar({ok: true, engine: cfg.ocrMotor || 'rapidocr', confidence: cfg.ocrSikker ?? 97, text: cfg.ocrTekst, raw: cfg.ocrRaa ?? cfg.ocrTekst + ' HELE', found_section: cfg.ocrSektion ?? true, allergens: cfg.ocrFund || [], aeldre: cfg.aeldre});
+    return svar({ok: true, engine: cfg.ocrMotor || 'rapidocr', confidence: cfg.ocrSikker ?? 97, text: cfg.ocrTekst, raw: cfg.ocrRaa ?? cfg.ocrTekst + ' HELE', found_section: cfg.ocrSektion ?? true, allergens: cfg.ocrFund || [], aeldre: cfg.aeldre, huller: cfg.ocrHuller});
   }
   if(/\/foto\?slags=/.test(u) && cfg.fotoNet) throw new TypeError('net');
   if(/\/foto\?slags=/.test(u)) return (await vent(cfg.fotoForsinkelse || 0), svar({fotos: cfg.fotoForsinkelse
@@ -3056,6 +3056,78 @@ const SCENER = {
     tjek('begge er der igen', $('#declEdit').value === 'Majs, sødmælk' && $('#confirmNavn').value === 'Chips', $('#declEdit').value + '|' + $('#confirmNavn').value);
     tjek('og teksten er tjekket', JSON.parse($('#confirmChips').dataset.state).maelkeprotein === 'contains', $('#confirmChips').dataset.state);
     tjek('intet er sendt', !GEMT.length);
+  },
+
+  async en_linje_mangler(){
+    cfg.me = {authenticated: true, name: 'Forælder', email: 'f@example.dk', role: 'curator', kraev_forside: false};
+    cfg.profiler = [{id: 1, allergens: [{slug: 'maelkeprotein', active: true}]}];
+    const r = (state = 'unknown', basis = 'not_found_in_text') => [{slug: 'maelkeprotein', name: 'Mælk', state, basis}];
+    const FOTOS = {deklaration: {url: 'd', taget_at: '2026-12-20T10:00:00', id: 9, nr: 9}, front: {url: 'f', taget_at: '2026-12-20T10:00:00', id: 8}};
+    cfg.tjek = t => /mælk/.test(t) ? r('contains', 'text_match') : r();
+    cfg.scan = {result: 'unverified', product: {name: 'X', ingredients_text: null}, fotos: FOTOS, allergens: r('unknown', 'no_text')};
+    cfg.ocrTekst = 'Majs, [???] salt.'; cfg.ocrRaa = cfg.ocrTekst; cfg.ocrFund = r(); cfg.ocrHuller = 1;
+    const t = await start(), st = () => JSON.parse($('#confirmChips').dataset.state).maelkeprotein;
+    const aabn = async e => { await t.lookup(e); $('#confirmBtn').onclick(); await vent(30); };
+    const ret = async x => { $('#declEdit').value = x; $('#declEdit')._lyt.input(); await vent(650); };
+    await aabn('5700000000911');
+    tjek('det står, hvor linjen mangler', /Majs, <mark class="hul">/.test($('#listeTekst').innerHTML) && !/\?\?\?/.test($('#listeTekst').innerHTML), $('#listeTekst').innerHTML);
+    tjek('og det siges', /kunne appen ikke læse/.test($('#ocrStatus').innerHTML), $('#ocrStatus').innerHTML);
+    tjek('der foreslås ikke »fri«', t.forslagTil('maelkeprotein', null) === '' && $('#alleFri').disabled === true, t.forslagTil('maelkeprotein', null));
+    tjek('og hvorfor', /mangler en linje/.test($('#confirmUafgjort').textContent), $('#confirmUafgjort').textContent);
+    let valgt = null;
+    $('#declEdit').setSelectionRange = (a, b) => { valgt = [a, b]; }; $('#declEdit').scrollIntoView = () => {};
+    tjek('der er en knap hen til den', $('#hulGaa').hidden === false);
+    $('#hulGaa').onclick();
+    tjek('mærket er valgt, så det skrevne kommer i stedet', String(valgt) === '6,11', String(valgt));
+    await ret('Majs! [???] salt.');
+    tjek('rettet et andet sted: låsen er der stadig', $('#alleFri').disabled === true && t.forslagTil('maelkeprotein', null) === '');
+    await ret('Majs, mælk, salt.');
+    tjek('skrevet: så tjekkes den', st() === 'contains', st());
+    tjek('og knappen er væk', $('#hulGaa').hidden === true);
+    await aabn('5700000000912');
+    await ret('Majs, vand, salt.');
+    tjek('skrevet, og intet fundet: så kan der foreslås', t.forslagTil('maelkeprotein', null) === 'free' && $('#alleFri').disabled === false, t.forslagTil('maelkeprotein', null));
+
+    // Gemt med hullet i: så gælder det også næste gang, og på selve varen
+    cfg.scan = {result: 'unverified', product: {name: 'X', ingredients_text: 'Majs, [???] salt.', ingredients_parsed: 'majs, [???] salt.'}, fotos: {front: FOTOS.front}, allergens: r()};
+    await aabn('5700000000913');
+    tjek('den gemte liste låser også', $('#alleFri').disabled === true && t.forslagTil('maelkeprotein', null) === '');
+    tjek('varen viser det', /class="hul"/.test($('#decl').innerHTML), $('#decl').innerHTML);
+
+    // Listen stod i forvejen, og kun billedet har et hul
+    cfg.scan = {...cfg.scan, product: {name: 'X', ingredients_text: 'Majs, vand, salt.'}, fotos: FOTOS};
+    await aabn('5700000000914');
+    tjek('det siges, men listen gælder', /linje på billedet/.test($('#ocrStatus').innerHTML) && $('#alleFri').disabled === false, $('#ocrStatus').innerHTML);
+
+    // Et hul, der ikke kan placeres
+    cfg.ocrTekst = cfg.ocrRaa = 'Majs, salt.'; cfg.scan = {...cfg.scan, product: {name: 'X', ingredients_text: null}, allergens: r('unknown', 'no_text')};
+    await aabn('5700000000915');
+    tjek('det siges, og der foreslås intet', /Hold teksten op mod pakken/.test($('#ocrStatus').innerHTML) && $('#alleFri').disabled === true, $('#ocrStatus').innerHTML);
+  },
+
+  async slet_foer_og_efter(){
+    cfg.me = {authenticated: true, name: 'Forælder', email: 'f@example.dk', role: 'curator', kraev_forside: false};
+    cfg.profiler = [{id: 1, allergens: [{slug: 'maelkeprotein', active: true}]}];
+    const r = (state = 'unknown', basis = 'not_found_in_text') => [{slug: 'maelkeprotein', name: 'Mælk', state, basis}];
+    const motor = t => /spor af mælk/.test(t) ? r('trace_risk', 'trace_statement') : /mælk/.test(t) ? r('contains', 'text_match') : r(), RAA = 'Spor af mælk? Nej. kan give spor af mælk. Majs, salt. Netto 400 g';
+    cfg.tjek = motor; cfg.ocrTekst = RAA; cfg.ocrRaa = RAA; cfg.ocrFund = motor(RAA);
+    cfg.scan = {result: 'unverified', product: {name: 'X', ingredients_text: null}, fotos: {deklaration: {url: 'd', taget_at: '2026-12-20T10:00:00', id: 9, nr: 9}}, allergens: r('unknown', 'no_text')};
+    const t = await start(), d = $('#declEdit');
+    await t.lookup('5700000000921'); $('#confirmBtn').onclick(); await vent(30);
+    for(const [knap, sted] of [['#klipFoer', RAA.length], ['#klipHer', 0], ['#klipFoer', 0], ['#klipHer', RAA.length]]){
+      d.selectionStart = d.selectionEnd = sted; $('#klipHint').hidden = true; $(knap).onclick();
+      tjek(knap + ' fra ' + sted + ' sletter ikke det hele', d.value === RAA && $('#klipHint').hidden === false, d.value);
+    }
+    d.selectionStart = d.selectionEnd = RAA.indexOf('Majs'); $('#klipFoer').onclick();
+    tjek('alt før er væk', d.value === 'Majs, salt. Netto 400 g' && $('#klipHint').hidden === true, d.value);
+    tjek('markøren står forrest', d.selectionStart === 0 && d.selectionEnd === 0);
+    await vent(650);
+    tjek('det, der blev slettet, er stadig nævnt', t.forslagTil('maelkeprotein', null) === 'efterse', t.forslagTil('maelkeprotein', null));
+    d.selectionStart = d.selectionEnd = d.value.indexOf(' Netto'); $('#klipHer').onclick(); await vent(650);
+    tjek('alt efter er væk', d.value === 'Majs, salt.', d.value);
+    tjek('det hele kan hentes igen', $('#visHele').hidden === false);
+    $('#visHele').onclick();
+    tjek('og det er der', d.value === RAA, d.value);
   },
 
   async intet_svar(){
