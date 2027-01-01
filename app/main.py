@@ -3621,8 +3621,9 @@ def soeg(
 
 def _soeg(db: Session, bruger: User | None, slugs: list[str], *, q: str = "", status: str = "alle",
           fri: list[str] | tuple = (), uden: list[str] | tuple = (), uden_navn: bool = False, gruppe_: str | None = None, limit: int = 200,
-          spor=EGET, hvem: frozenset[int] = frozenset()) -> dict:
-    familier = _pr_familie(db, bruger, slugs, spor, hvem)
+          spor=EGET, hvem: frozenset[int] = frozenset(), kun: dict | None = None) -> dict:
+    # `kun`: én person fra _personer(), uanset hvem der tjekkes for lige nu. Se mappe().
+    familier = [(kun["hh"], kun["slugs"], kun["spor"])] if kun else _pr_familie(db, bruger, slugs, spor, hvem)
 
     # Alle domme i ét opslag — ellers bliver det N+1 forespørgsler, og
     # listen bliver langsom, netop som den bliver værd at bruge.
@@ -3674,6 +3675,8 @@ def _soeg(db: Session, bruger: User | None, slugs: list[str], *, q: str = "", st
             "status": aggregate(verdicts),
             "stale": bool(stale),
             "uenig": _er_uenige(rows),
+            # Kun til mappen: på skærmen står det på selve varen, men det kan papir ikke.
+            **({"anden_siger_nej": any(r.get("anden") == "contains" for r in rows)} if kun else {}),
             "gentjek": p.ean in bedt,
             "problemer": [f"spor af {r['name'].lower()}" if r["basis"] in _NAVNGIVNE_SPOR else r["name"]
                           for r in rows if r["state"] == "contains"],
@@ -3784,6 +3787,48 @@ def kopi(
         "varer": [{n: v[n] for n in ("ean", "navn", "maerke", "gruppe", "loes", "status", "stale", "problemer", "spor", "gentjek")}
                   for v in (_soeg(db, user, slugs, limit=10**6)["varer"] if slugs else [])],
     }
+
+
+@app.get("/api/mappe")
+def mappe(
+    response: Response,
+    person: int = 0,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_session, scope="function"),
+):
+    """
+    Det, ÉN person må få, til en mappe på papir (0.76.0): til den, der passer barnet og ikke har en telefon.
+
+    Papir kan ikke rettes bagefter. Derfor er kun det med, der er grønt og uden den mindste tvivl:
+    har nogen bedt om et gentjek, er nogen uenig, eller er opskriften ændret, er varen ikke med. Uden
+    navn eller billede af forsiden kan ingen kende den på hylden, så den siges i stedet til forælderen.
+    """
+    response.headers["Cache-Control"] = "no-store"
+    p = next((x for x in _personer(db, user) if x["id"] == person), None)
+    if p is None:
+        raise HTTPException(404, "Personen findes ikke.")
+    if not p["slugs"]:          # uden en allergi er alt »grønt«
+        raise HTTPException(400, "Vælg først, hvad personen ikke tåler.")
+    # Et billede af ingredienserne, der er nyere end svaret, har ingen set på endnu, heller ikke når appen intet fandt på
+    # det. Skærmen siger »billedet er nyere end svaret«. Det ældste af svarene tæller: hvert af dem skal være nyere.
+    svaret = dict(db.execute(select(Verdict.product_ean, func.min(Verdict.decided_at)).join(Allergen, Allergen.id == Verdict.allergen_id).where(
+        Verdict.household_id == p["hh"], Verdict.basis == Basis.MANUAL.value, Allergen.slug.in_(p["slugs"])).group_by(Verdict.product_ean)).all())
+    nyeste = dict(db.execute(select(ProductPhoto.product_ean, func.max(ProductPhoto.taget_at)).where(
+        ProductPhoto.slags == "deklaration").group_by(ProductPhoto.product_ean)).all())
+    uset = {e for e, at in nyeste.items() if e in svaret and at > svaret[e] and not _er_loes(e)}
+    varer, tvivl, mangler = [], [], []
+    for v in _soeg(db, user, p["slugs"], limit=10**6, status="safe", kun=p)["varer"]:
+        kort = {n: v[n] for n in ("ean", "navn", "maerke", "gruppe", "loes", "mini_url")}
+        if v["stale"] or v["uenig"] or v["gentjek"] or v["problemer"] or v["anden_siger_nej"] or v["ean"] in uset:
+            tvivl.append(kort)
+        elif v["navn"] == "Uden navn" or not (v["mini_url"] or v["loes"]):
+            mangler.append(kort)
+        else:
+            varer.append(kort)
+    return {"navn": p["navn"], "allergener": [RULES.allergens[s]["meta"]["name_da"] for s in p["slugs"]],
+            # Ellers læser hun »kan indeholde spor af mælk« på en vare, mappen siger er i orden, og ved ikke, hvad der gælder.
+            "spor_ok": [RULES.allergens[s]["meta"]["name_da"] for s in p["slugs"] if p["spor"].get(s) == "spor_ok"],
+            "dato": now().replace(tzinfo=None).isoformat(timespec="seconds") + "Z", "varer": varer, "tvivl": tvivl, "mangler": mangler}
 
 
 @app.get("/api/products")

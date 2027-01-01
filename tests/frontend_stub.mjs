@@ -302,6 +302,7 @@ globalThis.fetch = async (url, opt) => {
   });
   if(/^\/api\/auth\/(telefon|telefoner)(\/|$)/.test(u) || (cfg.fam && /^\/api\/(familie|familier|invitation)(\/|$)/.test(u)) || /^\/api\/(familie|familier|invitation)(\/|$)/.test(u)){ (globalThis.__fam ||= []).push([opt.method || 'GET', u, opt.body && JSON.parse(opt.body)]); const x = cfg.fam?.[(opt.method || 'GET') + ' ' + u]; return x?.status ? svar({detail: x.detail}, false, x.status) : svar(x || {}); }
   if(u === '/api/nye-allergier'){ if(opt.method === 'POST'){ (globalThis.__nye ||= []).push(JSON.parse(opt.body)); return cfg.nyeFejl ? svar({}, false, cfg.nyeFejl) : svar({ok: true, gemt: 1, sprunget: 1}); } return svar(cfg.nye || {allergener: [], varer: []}); }
+  if(u.startsWith('/api/mappe')){ if(cfg.mappeFejl) return svar({detail: cfg.mappeFejl}, false, 400); return svar(cfg.mappe); }
   if(u.startsWith('/api/personer')){ if(cfg.personerFejl) return svar({}, false, cfg.personerFejl); (globalThis.__person ||= []).push([opt.method || 'GET', u, opt.body && JSON.parse(opt.body)]); return svar(cfg.tjekker || {}); }
   if(/\/i-stedet/.test(u)){ const d = cfg.iStedet; if(cfg.iStedetVent) await vent(cfg.iStedetVent); return svar(d || {gruppe: null, samme: false, varer: []}); }
   if(/\/historik/.test(u)){ if(cfg.historikVent) await vent(cfg.historikVent); return svar({historik: cfg.historik || []}, !cfg.historikFejl, cfg.historikFejl || 200); }
@@ -3056,6 +3057,40 @@ const SCENER = {
     tjek('begge er der igen', $('#declEdit').value === 'Majs, sødmælk' && $('#confirmNavn').value === 'Chips', $('#declEdit').value + '|' + $('#confirmNavn').value);
     tjek('og teksten er tjekket', JSON.parse($('#confirmChips').dataset.state).maelkeprotein === 'contains', $('#confirmChips').dataset.state);
     tjek('intet er sendt', !GEMT.length);
+  },
+
+  async mappe_paa_papir(){
+    const P = (id, navn) => ({id, navn, familie: '', delt: true, valgt: id === 0, allergener: {aeg: 'strict'}});
+    cfg.me = {authenticated: false};
+    cfg.profiler = [{id: 1, allergens: [{slug: 'aeg', active: true}], tjekker: {personer: [P(0, 'A'), P(3, 'B<i>')], slugs: ['aeg'], spor: {}}}];
+    const v = (n, gruppe, mere = {}) => ({ean: String(5700000000000 + n), navn: 'Vare ' + n, maerke: 'M', gruppe, loes: false, mini_url: '/b' + n, ...mere});
+    const varer = [...Array.from({length: 14}, (_, i) => v(i, 'Brød')), v(20, 'Pålæg', {navn: 'Ost <b>'}), ...Array.from({length: 61}, (_, i) => v(100 + i, 'Frugt og grønt', {loes: true, mini_url: null}))];
+    cfg.mappe = {navn: 'B<i>', allergener: ['Æg'], dato: '2027-01-01T12:00:00Z', varer, tvivl: [v(900, 'Brød', {navn: 'Tvivl'})], mangler: [v(901, 'Brød', {navn: 'Uden navn'})]};
+    document.body.classList ??= {add(){}, remove(){}}; globalThis.innerWidth = 375; globalThis.print = () => { trykt++; }; let trykt = 0;
+    const sider = $('#mappeSider'); sider.querySelectorAll = s => s === '.ark' ? sider.innerHTML.match(/<article /g) || [] : (sider.innerHTML.match(/<img /g) || []).map((_, i) => ({decode: async () => { if(cfg.billedVaek === i) throw 1; }}));
+    const t = await start();
+    tjek('ikke uden login', $('#mappeBoks').hidden === true);
+    cfg.me = {authenticated: true, name: 'Mor', role: 'contributor'}; await t.refreshAuth(); await vent(10);
+    tjek('også en hjælper kan lave den', $('#mappeBoks').hidden === false && $('#mappeHvemBoks').hidden === false);
+    $('#mappeHvem').value = '3'; await $('#mappeGo').onclick(); await vent(5);
+    const h = sider.innerHTML, ark = h.split('<article ').slice(1);
+    tjek('der spørges om den valgte', KALD.some(u => u.startsWith('/api/mappe?person=3')), KALD.at(-1));
+    tjek('alle varer er med, én gang', varer.every(x => h.split(x.loes ? `<li>${x.navn}</li>` : `>${x.ean}</small>`).length === 2));
+    tjek('tvivl er ikke på papiret, men siges', !/Tvivl|Uden navn/.test(h) && /Tvivl/.test($('#mappeUd').innerHTML) && /5700000000901/.test($('#mappeUd').innerHTML));
+    tjek('navne kan ikke blive til kode', !/<i>|Ost <b>/.test(h) && /Ost &lt;b&gt;/.test(h));
+    tjek('højst fire rækker på et ark', ark.every(a => (a.match(/<img /g) || []).length <= 12), ark.map(a => (a.match(/<img /g) || []).length).join());
+    tjek('fortsættelsen har sin overskrift', /Brød \(fortsat\)/.test(h));
+    tjek('sidetallene passer', ark.every((a, i) => a.includes(`Side ${i + 1} af ${ark.length}<`)) && /Pålæg<\/td><td>1 vare · side 3</.test(ark[0]), ark[0]);
+    tjek('løs frugt deles på to ark', ark.filter(a => /class="navne"/.test(a)).length === 2);
+    tjek('klar til udskrift', $('#mappePrint').disabled === false); $('#mappePrint').onclick(); tjek('og den udskriver', trykt === 1);
+    $('#mappeHver').checked = true; await $('#mappeGo').onclick(); await vent(5);
+    tjek('ny side for hver slags', /side 4</.test(sider.innerHTML.split('<article ')[1]), sider.innerHTML.split('<article ')[1]);
+    cfg.billedVaek = 2; await $('#mappeGo').onclick(); await vent(5);
+    tjek('mangler et billede, udskrives der ikke', $('#mappePrint').disabled === true && /Et billede kunne ikke hentes/.test($('#mappeTekst').textContent), $('#mappeTekst').textContent);
+    cfg.me = {authenticated: false}; await t.refreshAuth(); await vent(10);
+    tjek('logget ud: væk fra skærmen', $('#mappe').hidden === true && sider.innerHTML === '');
+    cfg.me = {authenticated: true, name: 'Mor', role: 'contributor'}; await t.refreshAuth(); cfg.mappe = {...cfg.mappe, varer: []}; await $('#mappeGo').onclick();
+    tjek('en tom mappe laves ikke', $('#mappe').hidden === true && /tom/.test($('#mappeErr').textContent), $('#mappeErr').textContent);
   },
 
   async en_linje_mangler(){

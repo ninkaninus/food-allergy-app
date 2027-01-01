@@ -3,6 +3,14 @@
 Skrevet til dem, der bruger appen — ikke til dem, der læser commits.
 Nyeste øverst. Vises i appen via »Nyheder« i bunden.
 
+## 0.76.0 — 1. januar 2027
+
+- **En mappe på papir til den, der ikke har appen.** Under »Indstillinger« kan du lave en liste med billeder af alt det,
+  barnet må få, delt op i brød, pålæg, kiks og så videre. Udskriv den, eller gem den som PDF, og send den.
+- **Kun grønne varer er med.** Er nogen uenig, er der bedt om et gentjek, eller mangler navnet eller et billede af forsiden,
+  er varen ikke på papiret. Appen viser i stedet, hvilke det er.
+- På forsiden står, hvordan mappen bruges, hvad barnet ikke tåler, og hvornår den er lavet. Skriv selv jeres telefonnummer på.
+
 ## 0.75.0 — 1. januar 2027
 
 - **En linje, appen ikke kan læse, bliver ikke længere bare væk.** Før sprang den linjen over uden at sige det.

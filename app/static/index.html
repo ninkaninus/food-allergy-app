@@ -362,6 +362,41 @@ nav.tabs button[aria-current="true"]{color:var(--ink);box-shadow:inset 0 3px 0 v
 @media (max-width:290px){nav.tabs button{font-size:0;padding:12px 2px}#acts{grid-template-columns:1fr}#acts .btn{grid-area:auto!important}
   #confirmChips li,.spor li,#personListe li{flex-wrap:wrap;padding-bottom:6px}#confirmChips .navn,.spor label{flex:1 0 100%}#confirmChips .chip{flex:1}
   #svarKnapper{grid-template-columns:1fr}.shout{font-size:10vw}.mark{font-size:0}.spor select{flex:1 1 0;width:auto;min-width:0}}
+/* ---------- mappen på papir (0.76.0) ----------
+   Hver side er sit eget ark med faste mål, så den ser ens ud fra alle telefoner. Bredere margen til
+   venstre: dér skal hullerne være. Farver kan være slået fra i printeren, så intet hænger på dem. */
+#mappe{position:fixed;inset:0;z-index:40;overflow:auto;background:var(--paper)}
+#mappeBar{padding:16px var(--pad);background:var(--surface);border-bottom:2px solid var(--ink)}
+#mappeBar h2{margin:0}#mappeBar h2:focus{outline:none}
+#mappeBar summary{padding:8px 0}
+#mappeSider{width:794px;margin:0 auto}
+.ark{width:210mm;height:296mm;padding:11mm 11mm 9mm 22mm;margin:14px 0;background:#fff;color:#000;display:flex;flex-direction:column;overflow:hidden;
+  font-size:11pt;line-height:1.3;box-sizing:border-box}
+.ark>header,.ark>footer{display:flex;justify-content:space-between;gap:6mm;font-size:9.5pt;color:#000;padding:0}
+.ark>*{flex:none}       /* ellers blev overskriften trykket sammen, og barnets navn klippet over, når forsiden var fuld */
+.ark>header{border-bottom:.6mm solid #000;padding-bottom:1.5mm;margin-bottom:2mm;font-weight:700}
+.ark>footer{border-top:.3mm solid #000;padding-top:1.5mm;margin-top:auto;line-height:1.3}
+.ark h3{height:9mm;margin:0;font-size:16pt;line-height:9mm;text-transform:none;letter-spacing:0;color:#000;white-space:nowrap;overflow:hidden}
+.kort{display:grid;grid-template-columns:repeat(3,1fr);gap:0 3mm}
+.kort>div{height:55mm;box-sizing:border-box;padding:1.5mm 0;border-top:.2mm solid #999;text-align:center;overflow:hidden}
+.kort img{display:block;width:100%;height:33mm;object-fit:contain;margin-bottom:1mm}
+.kort b{display:block;font-size:11pt;line-height:1.2;overflow-wrap:anywhere}
+.kort b.langt{font-size:9pt}
+.kort small{display:block;font-size:8.5pt;line-height:1.25;color:#333}
+.navne{columns:2;column-gap:8mm;margin:0;padding:0;list-style:none}
+.navne li{height:8mm;line-height:8mm;border-bottom:.2mm solid #999;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;break-inside:avoid}
+.ark.forside h3{height:auto;font-size:30pt;line-height:1.15;white-space:normal;margin:10mm 0 4mm}
+.ark.forside ol{margin:4mm 0;padding-left:7mm;font-size:14pt;line-height:1.4}.ark.forside ol li{margin-bottom:3mm}
+.ark.forside .ring{border:.5mm solid #000;padding:4mm 5mm;margin:5mm 0;font-size:13pt;line-height:2.1}
+.ark.forside table{width:100%;border-collapse:collapse;font-size:11.5pt}.ark.forside td{border-bottom:.2mm solid #999;padding:1mm 0}.ark.forside td+td{text-align:right}
+/* @page sættes kun, mens mappen er fremme, se ARKMAAL: ellers stod en almindelig udskrift helt ud til kanten. */
+@media print{
+  body.mappe{background:#fff;padding:0;margin:0;max-width:none}
+  body.mappe>*:not(#mappe),body.mappe #mappeBar{display:none!important}
+  body.mappe #mappe{position:static;overflow:visible;background:#fff}
+  body.mappe #mappeSider{width:auto;margin:0;zoom:1!important}
+  body.mappe .ark{margin:0;break-after:page;break-inside:avoid}body.mappe .ark:last-child{break-after:auto}
+}
 footer{padding:22px 0 30px;font-size:12.5px;color:var(--muted);line-height:1.55}
 footer a{color:var(--muted)}
 .relnotes{font-size:13px;color:var(--muted)}
@@ -788,6 +823,15 @@ footer a{color:var(--muted)}
         <button class="link" type="button" id="personSlet" style="padding:14px 0" hidden>Slet</button>
       </div>
     </section>
+    <!-- Til dagplejeren uden telefon. Se malMappeBoks(). -->
+    <section class="sec" id="mappeBoks" hidden>
+      <h3>Mappe til den, der ikke har appen</h3>
+      <p class="hint" style="margin:0 0 10px">En liste på papir med billeder af alt det, barnet må få. Kun grønne varer er med.</p>
+      <div id="mappeHvemBoks" hidden><label for="mappeHvem">Hvem er mappen til?</label><select id="mappeHvem" style="margin-bottom:12px"></select></div>
+      <label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;font-size:14px;line-height:1.4"><input type="checkbox" id="mappeHver" style="width:22px;height:22px;flex:none;margin:0"><span>Begynd på en ny side for hver slags. Så kan én side skiftes ud, men der går mere papir til</span></label>
+      <p class="err" id="mappeErr" role="alert" hidden></p>
+      <div class="acts" style="padding:0"><button class="btn" type="button" id="mappeGo">Lav mappen</button></div>
+    </section>
     <div class="sec">
       <!-- Samme ord som spørgsmålet på scan-skærmen. Hun bliver sendt
            herhen af netop det spørgsmål, og "Hvad kan hun ikke tåle?"
@@ -1035,6 +1079,16 @@ footer a{color:var(--muted)}
     <button class="btn" type="button" id="installPopGo">Installér</button>
   </div>
 </dialog>
+<!-- Udskriften (0.76.0). Ligger oven på appen; på papir er det den eneste, der er med. -->
+<section id="mappe" aria-labelledby="mappeH" hidden>
+  <div id="mappeBar">
+    <h2 id="mappeH" tabindex="-1">Mappen er klar</h2>
+    <p class="hint" id="mappeTekst" role="status"></p>
+    <div id="mappeUd" class="hint"></div>
+    <div class="acts" style="padding:12px 0 0"><button class="btn ghost" type="button" id="mappeLuk">Luk</button><button class="btn" type="button" id="mappePrint">Udskriv, eller gem som PDF</button></div>
+  </div>
+  <div id="mappeSider"></div>
+</section>
 <div id="lup" hidden>
   <div id="lupBar">
     <span id="lupTxt"></span>
@@ -1430,6 +1484,7 @@ addEventListener('popstate', e => {
   // svare på, står, som den stod (0.56.0). Før røg man helt ud til listen.
   lupLukker = false;
   if(!$('#lup').hidden){ skjulLup(); return; }
+  if(!$('#mappe').hidden){ skjulMappe(); return; }
   // Uden state (den allerførste post, eller en historik fra før denne
   // udgivelse) er Scan det rigtige sted at lande — det er appens
   // startskærm.
@@ -2252,7 +2307,7 @@ let skjultSiden = 0;
    hun trykker, når hun kommer tilbage, og hvert femte minut. Er der en ny version (eller en, der er
    rullet tilbage), hentes siden forfra, men KUN når intet kan gå tabt: se optagetAf(). Hun lander,
    hvor hun var. */
-const SIDE_VERSION = '0.75.0';          // skal være den i app/version.py; tests/test_version.py holder øje
+const SIDE_VERSION = '0.76.0';          // skal være den i app/version.py; tests/test_version.py holder øje
 const IGEN = 'allergiscan.igen', PROEVET = 'allergiscan.opdateret-til';
 let nyVersion = null, versionKl = 0, svarKl = 0, sidsteTryk = 0, fotoKl = 0, opdaterUr = null;
 const lagret = {hent(n){ try { return JSON.parse(sessionStorage.getItem(n)); } catch { return null; } },
@@ -2272,7 +2327,7 @@ async function tjekVersion(){
   nyVersion = v; planlaeg();
 }
 // Hvad ville gå tabt? Tomt: intet. Hellere vente én gang for meget end at slette det, hun skriver.
-const AABNE = ['#confirmPanel', '#sloeret', '#gentjekForm', '#personForm', '#nyKodeBoks', '#invLinkBoks', '#nyFamKlar', '#invBoks', '#rettBoks', '#tlfForm', '#nyeListe', '#loginTrin2', '#vaelgKode', '#prefSpoerg'];
+const AABNE = ['#confirmPanel', '#sloeret', '#gentjekForm', '#personForm', '#nyKodeBoks', '#invLinkBoks', '#nyFamKlar', '#invBoks', '#rettBoks', '#tlfForm', '#nyeListe', '#loginTrin2', '#vaelgKode', '#prefSpoerg', '#mappe'];
 // Er den lukket? At FANEN er skjult, tæller ikke: hun kan have et halvt svar eller et engangslink stående under en anden.
 const lukket = e => { for(let x = e; x && !String(x.id || '').startsWith('view-'); x = x.parentElement) if(x.hidden) return true; return false; };
 const synlig = e => !!e && (typeof e.getClientRects !== 'function' || e.getClientRects().length > 0);
@@ -5132,6 +5187,7 @@ async function husetSkiftede(){
    et stort grønt »Sikker« for det ene barn må ikke stå over et rødt for det andet. */
 let personRet = null, personValgt = {}, personSletter = false;      // personRet: null, 'ny', 0 (barnet) eller nummeret
 function malPersoner(){
+  malMappeBoks();
   const boks = $('#personBoks');
   boks.hidden = !USER || UDEN_NET || !PERSONER.length || (PERSONER.length < 2 && !KAN_BEKRAEFTE);
   if(boks.hidden){ $('#personListe').innerHTML = $('#personUd').innerHTML = ''; $('#personForm').hidden = true; personRet = null; return; }
@@ -5151,6 +5207,118 @@ function malPersoner(){
   $('#personListe').querySelectorAll('button[data-ret]').forEach(b => b.onclick = () => aabnPerson(Number(b.dataset.ret)));
   $('#personNy').hidden = !KAN_BEKRAEFTE || personRet !== null;
 }
+/* ---------- en mappe på papir (0.76.0) ----------
+   Til dagplejeren uden telefon. Serveren bestemmer, hvad der er med (GET /api/mappe); her deles det
+   kun op på ark. Et ark bygges færdigt med faste mål, for browserne deler lange lister forskelligt. */
+function malMappeBoks(){
+  $('#mappeBoks').hidden = !USER || UDEN_NET || !PERSONER.length;
+  if($('#mappeBoks').hidden) return skjulMappe();        // logget ud: navnet og allergierne må ikke blive stående
+  const valgt = $('#mappeHvem').value;
+  $('#mappeHvemBoks').hidden = PERSONER.length < 2;
+  $('#mappeHvem').innerHTML = PERSONER.map(p => `<option value="${p.id}">${esc(personNavn(p))}</option>`).join('');
+  $('#mappeHvem').value = PERSONER.some(p => String(p.id) === valgt) ? valgt : String(PERSONER[0].id);
+}
+const ARK_HOEJDE = 248, H_OVERSKRIFT = 9, H_KORT = 55, H_NAVN = 8;       // mm, de samme som i CSS'en
+/* [{gruppe, dele: [...]}] pr. ark. En overskrift står aldrig alene nederst på et ark. */
+function mappeArk(varer, hver){
+  const grupper = new Map(), loese = varer.filter(v => v.loes);
+  for(const v of varer.filter(v => !v.loes)) grupper.set(v.gruppe, [...(grupper.get(v.gruppe) || []), v]);
+  const ark = [[]]; let plads = ARK_HOEJDE;
+  const nyt = () => { if(ark.at(-1).length) ark.push([]); plads = ARK_HOEJDE; };
+  for(const [gruppe, vs] of grupper){
+    if(hver) nyt();
+    for(let i = 0; i < vs.length; i += 3){
+      const foerste = !ark.at(-1).some(d => d.gruppe === gruppe), koster = H_KORT + (foerste ? H_OVERSKRIFT : 0);
+      if(koster > plads) nyt();
+      let d = ark.at(-1).find(x => x.gruppe === gruppe);
+      if(!d){ d = {gruppe, mere: i > 0, varer: []}; ark.at(-1).push(d); plads -= H_OVERSKRIFT; }
+      d.varer.push(...vs.slice(i, i + 3)); plads -= H_KORT;
+    }
+  }
+  const pr = 2 * Math.floor((ARK_HOEJDE - H_OVERSKRIFT - 5) / H_NAVN);
+  for(let i = 0; i < loese.length; i += pr){ nyt(); ark.at(-1).push({gruppe: 'Frisk frugt og grønt', mere: i > 0, navne: loese.slice(i, i + pr)}); }
+  return ark.filter(a => a.length);
+}
+function mappeHtml(d, hvem, hver){
+  const ark = mappeArk(d.varer, hver), dato = danskDato(d.dato, true), alt = ark.length + 1, hvor = new Map();
+  ark.forEach((a, i) => a.forEach(x => { const h = hvor.get(x.gruppe) || {side: i + 2, antal: 0}; h.antal += (x.varer || x.navne).length; hvor.set(x.gruppe, h); }));
+  const bund = n => `<footer><span>Lavet ${dato}. Læs altid ingredienserne på pakken.</span><span>Side ${n} af ${alt}</span></footer>`;
+  return `<article class="ark forside"><header><span>Madliste</span><span>${dato}</span></header>
+      <h3>Det må ${esc(hvem)} få</h3>
+      <p style="margin:0;font-size:13pt">Tåler ikke: <b>${d.allergener.map(esc).join(', ')}</b></p>${!d.spor_ok?.length ? '' :
+        `<p style="margin:2mm 0 0;font-size:13pt">Står der »kan indeholde spor af …« på en vare i mappen, er det i orden for: <b>${d.spor_ok.map(esc).join(', ')}</b>.</p>`}
+      <ol><li><b>Står varen ikke i mappen, så giv den ikke.</b> Spørg familien først.</li>
+        <li><b>Se på både navn og billede.</b> En anden smag eller et andet mærke er en anden vare.</li>
+        <li><b>Læs altid ingredienserne på pakken.</b> Opskriften kan være ændret, siden listen blev lavet. Pakken gælder over mappen.</li>
+        <li><b>Smid den gamle mappe ud, når du får en ny.</b></li></ol>
+      <div class="ring">Er du i tvivl, så ring til: ……………………………………………………<br>Telefon: ………………………………………………………………………………</div>
+      <table>${[...hvor].map(([g, h]) => `<tr><td>${esc(g)}</td><td>${h.antal === 1 ? '1 vare' : h.antal + ' varer'} · side ${h.side}</td></tr>`).join('')}</table>
+      ${bund(1)}</article>`
+    + ark.map((a, i) => `<article class="ark"><header><span>Det må ${esc(hvem)} få</span><span>${dato}</span></header>${a.map(x => `<h3>${esc(x.gruppe)}${x.mere ? ' (fortsat)' : ''}</h3>${x.navne
+      ? `<p style="margin:0;height:5mm;font-size:9.5pt">Det gælder den rene frugt eller grøntsag, ikke noget, der er lavet af den.</p><ul class="navne">${x.navne.map(v => `<li>${esc(v.navn)}</li>`).join('')}</ul>`
+      : `<div class="kort">${x.varer.map(v => `<div><img src="${esc(v.mini_url)}" alt=""><b${v.navn.length > 38 ? ' class="langt"' : ''}>${esc(v.navn)}</b><small>${v.maerke ? esc(v.maerke) + '<br>' : ''}${esc(v.ean)}</small></div>`).join('')}</div>`}`).join('')}${bund(i + 2)}</article>`).join('');
+}
+// På en telefon er et ark bredere end skærmen. Det vises mindre; papiret er det samme.
+const maalMappe = () => { $('#mappeSider').style.zoom = Math.min(1, (innerWidth - 16) / 794); };
+const mappeListe = (v, tekst) => !v.length ? '' : `<details><summary>${v.length === 1 ? '1 grøn vare' : v.length + ' grønne varer'} ${tekst}</summary>${v.map(x => esc(x.navn === 'Uden navn' ? `Uden navn (${x.ean})` : x.navn)).join('<br>')}</details>`;
+// Et langt navn må ikke blive klippet af på papiret: »… med chokolade« er en anden vare. Så hellere småt. Kan det
+// slet ikke være der, siger den det.
+function pasNavne(){
+  let galt = 0;
+  for(const k of $('#mappeSider').querySelectorAll('.kort>div')){
+    const b = k.querySelectorAll?.('b')[0];
+    if(!b) continue;
+    for(let pt = 9; k.scrollHeight > k.clientHeight + 1 && pt >= 5; pt -= .5) b.style.fontSize = pt + 'pt';
+    galt += k.scrollHeight > k.clientHeight + 1;
+  }
+  for(const n of $('#mappeSider').querySelectorAll('.navne li')) for(let pt = 10; n.scrollWidth > n.clientWidth + 1 && pt >= 5; pt -= .5) n.style.fontSize = pt + 'pt';
+  // Mange allergier, mange slags og et langt navn: forsiden skal stadig være ét ark.
+  const f = $('#mappeSider').querySelectorAll('.forside')[0];
+  for(let pt = 13.5; f && f.scrollHeight > f.clientHeight + 1 && pt >= 8; pt -= .5) f.querySelectorAll('ol, .ring, table, h3').forEach(e => {
+    e.style.fontSize = e.tagName === 'H3' ? pt * 2 + 'pt' : Math.min(pt, e.tagName === 'TABLE' ? 11.5 : 13) + 'pt'; if(e.tagName !== 'TABLE') e.style.marginTop = e.style.marginBottom = (pt - 7) * .6 + 'mm'; });
+  return galt;
+}
+const ARKMAAL = document.createElement('style');
+ARKMAAL.textContent = '@page{size:A4;margin:0}';
+function skjulMappe(){
+  if($('#mappe').hidden) return;
+  $('#mappe').hidden = true;
+  $('#mappeSider').innerHTML = $('#mappeUd').innerHTML = '';
+  document.body.classList.remove('mappe'); ARKMAAL.remove?.();
+  $('#mappeGo').focus?.();
+}
+let mappeNr = 0;
+$('#mappeGo').onclick = async () => {
+  const jeg = USER, mit = ++mappeNr, p = PERSONER.find(x => String(x.id) === $('#mappeHvem').value) || PERSONER[0], fejl = t => { $('#mappeErr').hidden = !t; $('#mappeErr').textContent = t || ''; };
+  fejl('');
+  $('#mappeGo').disabled = true; $('#mappeGo').textContent = 'Laver mappen …';
+  const s = await famKald(`/api/mappe?person=${p.id}`);
+  $('#mappeGo').disabled = false; $('#mappeGo').textContent = 'Lav mappen';
+  if(USER !== jeg || mit !== mappeNr) return;
+  if(!s.ok) return fejl(s.fejl);
+  const d = s.d, mangler = mappeListe(d.mangler, 'mangler navn eller et billede af forsiden'), tvivl = mappeListe(d.tvivl, 'er der tvivl om. Se dem igennem');
+  if(!d.varer.length) return fejl(d.tvivl.length ? 'Der er tvivl om de grønne varer, eller de mangler navn eller billede, så mappen ville være tom. Se dem igennem på »Mangler svar«.' : d.mangler.length ? 'Ingen af de grønne varer har både navn og et billede af forsiden, så mappen ville være tom.' : 'Der er ingen grønne varer endnu, så mappen ville være tom.');
+  // Hjælper hun to familier, skal familien også stå der: to børn kan have det samme forbogstav eller slet intet navn.
+  const hvem = (d.navn || (p.id > 0 ? 'personen uden navn' : 'barnet')) + (p.familie && flereFamilier() ? ` (${p.familie})` : '');
+  $('#mappeSider').innerHTML = mappeHtml(d, hvem, $('#mappeHver').checked);
+  const sider = $('#mappeSider').querySelectorAll('.ark').length, billeder = [...$('#mappeSider').querySelectorAll('img')];
+  $('#mappeUd').innerHTML = (mangler || tvivl) && `<b>Ikke med i mappen:</b>${mangler}${tvivl}`;
+  history.pushState({view: AKTUEL_VIEW, mappe: true}, '');
+  document.body.classList.add('mappe'); document.head?.append?.(ARKMAAL);
+  $('#mappe').hidden = false; $('#mappe').scrollTop = 0; maalMappe(); const forLange = pasNavne(); $('#mappeH').focus?.();
+  // Uden et billede kan varen ikke kendes. Der udskrives først, når de er der alle sammen.
+  $('#mappePrint').disabled = true; $('#mappeTekst').textContent = 'Henter billederne …';
+  const ok = await Promise.all(billeder.map(b => b.decode().then(() => true, () => false)));
+  if(mit !== mappeNr || $('#mappe').hidden) return;
+  const galt = ok.filter(x => !x).length;
+  $('#mappePrint').disabled = galt > 0;
+  $('#mappeTekst').textContent = galt ? `${galt === 1 ? 'Et billede' : galt + ' billeder'} kunne ikke hentes. Luk mappen, og prøv igen.`
+    : (forLange ? `${forLange === 1 ? 'Et navn er' : forLange + ' navne er'} for langt til papiret og er klippet af. Gør det kortere først. ` : '') + `${d.varer.length === 1 ? '1 vare' : d.varer.length + ' varer'} på ${sider} sider. Skriv selv jeres telefonnummer på forsiden. Lav en ny mappe, når I har fået nye varer, eller når noget er ændret.`;
+};
+$('#mappePrint').onclick = () => print();
+$('#mappeLuk').onclick = () => history.back();
+addEventListener('resize', () => { if(!$('#mappe').hidden) maalMappe(); });
+
 const malPrefH = () => { $('#prefH').textContent = PERSONER.length > 1 ? `Hvad tåler ${personNavn(PERSONER[0]).replace(/^(Jeres|Familiens) barn$/, x => x.toLowerCase())} ikke?` : SPOERGSMAALET; };
 const personSig = t => { $('#personSagt').hidden = !t; $('#personSagt').textContent = t || ''; };
 let personGemmer = false;
